@@ -7,9 +7,9 @@ import { borrarHistorial, guardarHistorial, leerHistorial } from "@/lib/memoria"
 
 const BIENVENIDA: Record<Rol, string> = {
   cliente:
-    "Hola, soy CobraBot. Dime a qué empresa le debes y te envío los links de pago de tus facturas pendientes.",
+    "Hola, soy PinPay. Dime a qué empresa le debes y te envío los links de pago de tus facturas pendientes.",
   dueño:
-    "Hola, soy CobraBot. Pregúntame cómo va tu cobranza, o pídeme ingresar una factura, cobrar una o correr el agente.",
+    "Hola, soy PinPay. Pregúntame cómo va tu cobranza, o pídeme ingresar una factura, cobrar una o correr el agente.",
 };
 
 const SOLO_TEXTO = "Por ahora solo entiendo mensajes de texto.";

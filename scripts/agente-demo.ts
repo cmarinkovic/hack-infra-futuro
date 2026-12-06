@@ -19,7 +19,7 @@ async function main() {
     cerrada = true;
   });
 
-  console.log("Chat con CobraBot. Escribe 'salir' para terminar.\n");
+  console.log("Chat con PinPay. Escribe 'salir' para terminar.\n");
   consola.prompt();
 
   for await (const linea of consola) {
@@ -30,7 +30,7 @@ async function main() {
       try {
         const turno = await responder(historial, mensaje, { conversacion });
         historial = turno.historial;
-        console.log(`\nCobraBot> ${turno.texto}\n`);
+        console.log(`\PinPay> ${turno.texto}\n`);
       } catch (error) {
         console.error(`\nError: ${error instanceof Error ? error.message : error}\n`);
       }

@@ -58,11 +58,13 @@ export function FormularioDeAjustes({ ajustes }: { ajustes: Partial<Ajustes> }) 
 
   return (
     <form action={accion} className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-3 @[34rem]:grid-cols-2">
         {CAMPOS.map(({ nombre, etiqueta, ayuda, ejemplo, opcional }) => (
           <label key={nombre} className={ETIQUETA_CAMPO}>
-            {etiqueta}
-            {opcional && <span className="text-tenue-2"> (opcional)</span>}
+            <span className="flex items-baseline gap-1.5">
+              {etiqueta}
+              {opcional && <span className="text-[13px] text-tenue-2">opcional</span>}
+            </span>
             <input
               name={nombre}
               defaultValue={ajustes[nombre] ?? ""}

@@ -4,7 +4,7 @@ async function crear() {
   const cobro = await crearCobro({
     email: "cliente@example.com",
     orden: `demo-${Date.now()}`,
-    descripcion: "Cobro de prueba CobraBot",
+    descripcion: "Cobro de prueba PinPay",
     monto: 1000,
   });
 

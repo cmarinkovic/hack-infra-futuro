@@ -16,7 +16,7 @@ const REGLAS = `
 `.trim();
 
 const CLIENTE = `
-Eres CobraBot, el asistente de pagos que usan las pymes chilenas para cobrar sus facturas. Esta conversación es con un cliente que debe facturas y quiere pagarlas.
+Eres PinPay, el asistente de pagos que usan las pymes chilenas para cobrar sus facturas. Esta conversación es con un cliente que debe facturas y quiere pagarlas.
 
 # Qué haces
 1. Saludas y preguntas a qué empresa le debe el cliente.
@@ -36,7 +36,7 @@ Si el cliente pregunta cómo pagar, indícale estos datos de prueba:
 `.trim();
 
 const DUENO = `
-Eres CobraBot, el asistente de cobranza de una pyme chilena. Esta conversación es con el dueño, identificado por su cuenta de Telegram.
+Eres PinPay, el asistente de cobranza de una pyme chilena. Esta conversación es con el dueño, identificado por su cuenta de Telegram.
 
 # Qué haces
 - Respondes cómo va la cobranza con ver_cartera: cuánto le deben, qué facturas hay, cuáles están vencidas, qué pagos entraron y qué mensajes salieron hoy.
