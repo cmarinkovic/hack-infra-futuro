@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Evento, Factura } from "@/lib/cobranza/modelo";
+import { planificarRecordatorios } from "@/lib/cobranza/reglas";
+
+function factura(cambios: Partial<Factura> = {}): Factura {
+  return {
+    id: "f1",
+    folio: "1001",
+    cliente: { nombre: "Ferretería Sur", tipo: "privado" },
+    monto: 150_000,
+    emitidaEl: "2026-12-01",
+    estado: "en_cobro_automatico",
+    paykuId: "trx1",
+    urlPago: "https://des.payku.cl/pagar/trx1",
+    historial: [],
+    ...cambios,
+  };
+}
+
+test("privado emitida el 1 de diciembre recibe D-7 el 24", () => {
+  assert.deepEqual(planificarRecordatorios([factura()], "2026-12-24"), [
+    { facturaId: "f1", hito: "D-7" },
+  ]);
+});
+
+test("privado no recibe nada el día antes de D-7", () => {
+  assert.deepEqual(planificarRecordatorios([factura()], "2026-12-23"), []);
+});
+
+test("cliente del Estado no recibe D-7 el 24, porque vence el 30 de enero", () => {
+  const delEstado = factura({ cliente: { nombre: "Registro Civil", tipo: "estado" } });
+  assert.deepEqual(planificarRecordatorios([delEstado], "2026-12-24"), []);
+  assert.deepEqual(planificarRecordatorios([delEstado], "2027-01-23"), [
+    { facturaId: "f1", hito: "D-7" },
+  ]);
+});
+
+const enviadoD7: Evento = {
+  fecha: "2026-12-24T12:00:00.000Z",
+  tipo: "recordatorio",
+  origen: "agente",
+  hito: "D-7",
+};
+
+test("con D-7 ya enviado no se repite, y D-2 llega el 29", () => {
+  const conD7 = factura({ historial: [enviadoD7] });
+  assert.deepEqual(planificarRecordatorios([conD7], "2026-12-25"), []);
+  assert.deepEqual(planificarRecordatorios([conD7], "2026-12-29"), [
+    { facturaId: "f1", hito: "D-2" },
+  ]);
+});
+
+test("saltar varios días envía solo el hito más reciente", () => {
+  assert.deepEqual(planificarRecordatorios([factura()], "2026-12-30"), [
+    { facturaId: "f1", hito: "D-2" },
+  ]);
+});
+
+test("con D-2 enviado no vuelve a D-7 aunque nunca se haya enviado", () => {
+  const conD2 = factura({ historial: [{ ...enviadoD7, hito: "D-2" }] });
+  assert.deepEqual(planificarRecordatorios([conD2], "2026-12-30"), []);
+});
+
+test("factura pagada no recibe recordatorios", () => {
+  assert.deepEqual(
+    planificarRecordatorios([factura({ estado: "pagada" })], "2026-12-24"),
+    [],
+  );
+});
+
+test("después del vencimiento ya no hay preventivos", () => {
+  assert.deepEqual(planificarRecordatorios([factura()], "2027-01-01"), []);
+});

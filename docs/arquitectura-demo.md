@@ -87,7 +87,7 @@ Las tres variables se agregan vacías a `.env.example`. `acciones.ts` llama a `c
 
 - `plazoDias(tipo)`: 30 para `privado`, 60 para `estado`.
 - `vencimiento(factura)`: `emitidaEl + plazoDias`.
-- `planificarRecordatorios(facturas, hoy)`: devuelve `{ facturaId, hito }[]`. Por cada factura en cobro, toma el hito más reciente cuya fecha ya llegó y que no aparece en el historial. Envía uno solo por factura y por tick, así que saltar 25 días de golpe no dispara tres mensajes seguidos.
+- `planificarRecordatorios(facturas, hoy)`: devuelve `{ facturaId, hito }[]`. Por cada factura en cobro, toma el hito más reciente cuya fecha ya llegó y lo planifica si no aparece en el historial. Un hito anterior que nunca salió se descarta, así que saltar 25 días de golpe no dispara tres mensajes seguidos. Después del vencimiento no hay preventivos: eso es el objetivo 3.
 
 Los hitos `D-7` y `D-2` viven en una constante `HITOS_PREVENTIVOS`. El hito `ingreso` lo registra `registrarFactura`, no el planificador.
 

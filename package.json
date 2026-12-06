@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test 'lib/**/*.test.ts'",
     "payku:demo": "tsx --env-file-if-exists=.env.local scripts/payku-demo.ts",
     "gemini:demo": "tsx --env-file-if-exists=.env.local scripts/gemini-demo.ts",
     "agente:demo": "tsx --env-file-if-exists=.env.local scripts/agente-demo.ts",
