@@ -4,6 +4,10 @@ const appSchema = z.object({
   APP_URL: z.url(),
 });
 
+const anthropicSchema = z.object({
+  ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-"),
+});
+
 const paykuSchema = z.object({
   PAYKU_BASE_URL: z.url().default("https://des.payku.cl/api"),
   PAYKU_PUBLIC_TOKEN: z.string().min(1),
@@ -38,6 +42,7 @@ function createLoader<T extends z.ZodType>(name: string, schema: T) {
 }
 
 export const appEnv = createLoader("la app", appSchema);
+export const anthropicEnv = createLoader("Anthropic", anthropicSchema);
 export const paykuEnv = createLoader("Payku", paykuSchema);
 export const cromaEnv = createLoader("Croma", cromaSchema);
 export const telegramEnv = createLoader("Telegram", telegramSchema);
