@@ -8,10 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "payku:demo": "tsx --env-file-if-exists=.env.local scripts/payku-demo.ts",
-    "claude:demo": "tsx --env-file-if-exists=.env.local scripts/claude-demo.ts"
+    "gemini:demo": "tsx --env-file-if-exists=.env.local scripts/gemini-demo.ts",
+    "agente:demo": "tsx --env-file-if-exists=.env.local scripts/agente-demo.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
+    "@google/genai": "^3.7.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

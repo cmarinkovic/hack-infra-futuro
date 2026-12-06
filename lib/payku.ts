@@ -30,8 +30,8 @@ const cobroCreadoSchema = z.object({
 
 const detalleCobroSchema = z.object({
   status: z.string(),
-  id: z.string(),
-  order: z.coerce.string(),
+  id: z.string().nullish(),
+  order: z.coerce.string().nullish(),
   email: z.string(),
   subject: z.string(),
   amount: z.coerce.number(),
@@ -53,7 +53,7 @@ export type DetalleCobro = {
   id: string;
   estado: string;
   pagado: boolean;
-  orden: string;
+  orden: string | null;
   email: string;
   descripcion: string;
   monto: number;
@@ -124,10 +124,10 @@ export async function consultarCobro(id: string): Promise<DetalleCobro> {
   const detalle = detalleCobroSchema.parse(body);
 
   return {
-    id: detalle.id,
+    id: detalle.id ?? id,
     estado: detalle.status,
     pagado: detalle.status === "success",
-    orden: detalle.order,
+    orden: detalle.order ?? null,
     email: detalle.email,
     descripcion: detalle.subject,
     monto: detalle.amount,

@@ -24,7 +24,7 @@ async function mostrarEstado(id: string) {
   console.log("\nEstado en Payku");
   console.log(`  estado: ${detalle.estado}${detalle.pagado ? " (pagado)" : ""}`);
   console.log(`  monto:  $${detalle.monto}`);
-  console.log(`  orden:  ${detalle.orden}`);
+  if (detalle.orden) console.log(`  orden:  ${detalle.orden}`);
   if (detalle.medioPago) console.log(`  medio:  ${detalle.medioPago}`);
 }
 
