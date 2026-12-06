@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import { neon } from "@neondatabase/serverless";
+import {
+  confirmarPago,
+  ejecutarTick,
+  enviarRecordatorioManual,
+  idDeFactura,
+  registrarFactura,
+} from "@/lib/cobranza/acciones";
 import type { Factura } from "@/lib/cobranza/modelo";
 import { agregarEvento, guardarFactura, marcarPagada, obtenerFactura } from "@/lib/db";
 import { clienteDemoEnv, databaseEnv } from "@/lib/env";
@@ -51,10 +58,54 @@ async function probarTelegram() {
   console.log("telegram: mensaje enviado al cliente demo");
 }
 
+async function probarAcciones() {
+  const ahora = () => new Date().toISOString();
+  const folio = `prueba-${Date.now()}`;
+  const id = idDeFactura(folio);
+  try {
+    await registrarFactura(
+      {
+        folio,
+        cliente: { nombre: "Ferretería Sur", tipo: "privado" },
+        monto: 150_000,
+        emitidaEl: "2026-12-01",
+      },
+      ahora(),
+    );
+
+    const primero = await ejecutarTick({ hoy: "2026-12-24", ahora: ahora() });
+    assert.deepEqual(
+      primero.enviados.filter((r) => r.facturaId === id),
+      [{ facturaId: id, hito: "D-7" }],
+    );
+    assert.deepEqual(primero.fallidos, []);
+
+    const segundo = await ejecutarTick({ hoy: "2026-12-24", ahora: ahora() });
+    assert.equal(segundo.enviados.some((r) => r.facturaId === id), false);
+
+    await enviarRecordatorioManual(
+      { facturaId: id, cuerpo: "Hola, le escribimos de Ferretería Sur para recordarle esta factura." },
+      ahora(),
+    );
+    await confirmarPago(id, ahora());
+
+    const factura = await obtenerFactura(id);
+    assert.equal(factura?.estado, "en_cobro_automatico");
+    assert.deepEqual(
+      factura?.historial.map((evento) => `${evento.origen}:${evento.hito ?? "manual"}`),
+      ["agente:ingreso", "agente:D-7", "dueño:manual"],
+    );
+    console.log("acciones: ok (ingreso, D-7 una sola vez, manual; sin pago todavía)");
+  } finally {
+    await neon(databaseEnv().DATABASE_URL)`DELETE FROM facturas WHERE id = ${id}`;
+  }
+}
+
 const pruebas: Record<string, () => Promise<void>> = {
   db: probarDb,
   redactor: probarRedactor,
   telegram: probarTelegram,
+  acciones: probarAcciones,
 };
 
 const [nombre = ""] = process.argv.slice(2);
