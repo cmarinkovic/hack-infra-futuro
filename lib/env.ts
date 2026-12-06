@@ -24,6 +24,23 @@ const telegramSchema = z.object({
   TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[\w-]{16,256}$/),
 });
 
+const databaseSchema = z.object({
+  DATABASE_URL: z.url(),
+});
+
+// ponytail: un solo contacto para todas las facturas del demo; se reemplaza
+// por el contacto de cada cliente cuando la app lo guarde.
+const clienteDemoSchema = z.object({
+  DEMO_CLIENTE_EMAIL: z.email(),
+  DEMO_CLIENTE_TELEFONO: z.string().regex(/^\+\d{8,15}$/),
+  DEMO_CLIENTE_TELEGRAM_CHAT_ID: z
+    .string()
+    .regex(
+      /^-?\d+$/,
+      "debe ser el id numérico de Telegram, no el @usuario; se obtiene escribiéndole a @userinfobot",
+    ),
+});
+
 function createLoader<T extends z.ZodType>(name: string, schema: T) {
   let cached: z.output<T> | undefined;
 
@@ -47,3 +64,5 @@ export const geminiEnv = createLoader("Gemini", geminiSchema);
 export const paykuEnv = createLoader("Payku", paykuSchema);
 export const cromaEnv = createLoader("Croma", cromaSchema);
 export const telegramEnv = createLoader("Telegram", telegramSchema);
+export const databaseEnv = createLoader("la base de datos", databaseSchema);
+export const clienteDemoEnv = createLoader("el cliente demo", clienteDemoSchema);

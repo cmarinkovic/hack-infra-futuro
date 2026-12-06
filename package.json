@@ -11,10 +11,13 @@
     "payku:demo": "tsx --env-file-if-exists=.env.local scripts/payku-demo.ts",
     "gemini:demo": "tsx --env-file-if-exists=.env.local scripts/gemini-demo.ts",
     "agente:demo": "tsx --env-file-if-exists=.env.local scripts/agente-demo.ts",
-    "telegram:webhook": "tsx --env-file-if-exists=.env.local scripts/telegram-webhook.ts"
+    "telegram:webhook": "tsx --env-file-if-exists=.env.local scripts/telegram-webhook.ts",
+    "db:esquema": "tsx --env-file-if-exists=.env.local scripts/db-esquema.ts",
+    "cobranza:demo": "tsx --env-file-if-exists=.env.local scripts/cobranza-demo.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
+    "@neondatabase/serverless": "^1.2.2",
     "grammy": "^1.48.0",
     "next": "16.5.0",
     "react": "19.3.1",

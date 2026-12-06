@@ -7,11 +7,11 @@ Cubre los objetivos 1 y 2 de [flujos-usuario.md](flujos-usuario.md). Ambos giran
 | Decisión | Elección para el demo | Por qué | Cambiar cuando |
 |---|---|---|---|
 | Ingreso de facturas | Formulario "Nueva factura" | El SII no tiene API oficial para listar facturas emitidas, y OpenFactura no trae el contacto del cliente, así que igual habría que pedirlo. | Haya un proveedor de facturación definido: ver [investigacion-sii.md](investigacion-sii.md). |
-| Canal de mensajes | Telegram, detrás de `lib/mensajero.ts` | WhatsApp Cloud API exige verificar el negocio en Meta y aprobar plantillas para mensajes iniciados por la empresa; no alcanza en un hackathon. `.env.example` ya trae Telegram. | Pasar a producción: se reemplaza el cuerpo de `enviarMensaje` y nada más. |
-| Persistencia | `data/db.json` leído y escrito con `fs` síncrono | Cero dependencias, se inspecciona a mano, se resetea copiando un archivo. | Haya más de un proceso o se despliegue en Vercel (filesystem de solo lectura): Postgres, cambiando solo `db.ts`. Ver [Persistencia](#persistencia). |
+| Canal de mensajes | Telegram, detrás de `lib/mensajero.ts`. El bot solo envía mensajes a los clientes (deudores) y nunca conversa con el dueño, que trabaja en la app web. | WhatsApp Cloud API exige verificar el negocio en Meta y aprobar plantillas para mensajes iniciados por la empresa; no alcanza en un hackathon. `.env.example` ya trae Telegram. | Pasar a producción: se reemplaza el cuerpo de `enviarMensaje` y nada más. |
+| Persistencia | Neon Postgres | El demo está desplegado en Vercel, donde no se puede escribir en disco. Ver [Persistencia](#persistencia). | El demo deje de correr en Vercel. |
 | Agente continuo | `POST /api/agente/tick` que corre un ciclo completo | Un botón "Correr agente" en la app controla el momento exacto en el demo. | Producción: un cron (Vercel Cron o similar) llama al mismo endpoint. |
 | Reloj | `hoy` entra como argumento al tick | Permite simular "pasaron 25 días" frente al jurado, y testear las reglas. | Nunca: en producción el cron pasa la fecha real. |
-| Rol de Claude | Solo redacta el texto del mensaje | Quién recibe recordatorio y cuándo lo decide una función pura. Si Claude falla, se usa una plantilla fija y el demo sigue. | Objetivo 3: Claude puede ayudar a negociar respuestas. |
+| Rol de Gemini | Solo redacta el texto del mensaje; el link de pago lo agrega el código | Quién recibe recordatorio y cuándo lo decide una función pura. Si Gemini falla, se usa una plantilla fija y el demo sigue. | Objetivo 3: Gemini puede ayudar a negociar respuestas. |
 | Pagos | Un link de Payku por factura, creado al ingresarla y reutilizado en cada recordatorio | Un cobro, un estado. | Pagos parciales: un cobro por abono. |
 | Confirmación de pago | Webhook `urlnotify` + sincronización en cada tick | En `localhost` Payku no alcanza el webhook; la sincronización vía `consultarCobro` cubre ese caso sin túnel. | Con URL pública el webhook basta. |
 
@@ -27,18 +27,21 @@ app/
   api/agente/tick/route.ts       POST { hoy? } → ejecutarTick
   api/payku/notificacion/route.ts  POST de Payku → confirmarPago
 lib/
-  env.ts, claude.ts, payku.ts    Existentes
+  env.ts, gemini.ts, payku.ts    Existentes
   cobranza/
     reglas.ts                    Puro: plazo, vencimiento, planificarRecordatorios
     reglas.test.ts               node:test sobre reglas.ts
     acciones.ts                  Orquesta: registrarFactura, enviarRecordatorio, ejecutarTick, confirmarPago
-  db.ts                          Funciones de dominio sobre db.json (ver Persistencia)
+  db.ts                          Funciones de dominio sobre Neon (ver Persistencia)
   mensajero.ts                   enviarMensaje(chatId, texto) vía Telegram Bot API
-  redactor.ts                    redactarRecordatorio(factura, motivo) con Claude, plantilla de respaldo
-data/db.json                     Estado del demo (en .gitignore; se versiona data/db.seed.json)
+  redactor.ts                    redactarRecordatorio(factura, hito) con Gemini, plantilla de respaldo
+  cobranza/formato.ts            formatearMonto, formatearFecha
+scripts/
+  db-esquema.ts                  Crea las tablas en Neon
+  cobranza-demo.ts               Prueba db, redactor y telegram por separado
 ```
 
-`reglas.ts` no importa nada del proyecto y las dependencias apuntan hacia él. `acciones.ts` es el único módulo que combina reglas con I/O (db, Payku, Telegram, Claude). Las páginas y rutas solo llaman a `acciones.ts`.
+`reglas.ts` no importa nada del proyecto y las dependencias apuntan hacia él. `acciones.ts` es el único módulo que combina reglas con I/O (db, Payku, Telegram, Gemini). Las páginas y rutas solo llaman a `acciones.ts`.
 
 ## Modelo de datos
 
@@ -99,16 +102,16 @@ Los hitos `D-7` y `D-2` viven en una constante `HITOS_PREVENTIVOS`. El hito `ing
 sequenceDiagram
   Dueño->>App: Nueva factura (form)
   App->>Payku: crearCobro(orden = factura.id, urlnotify)
-  App->>Claude: redactarRecordatorio(factura, "ingreso")
+  App->>Gemini: redactarRecordatorio(factura, "ingreso")
   App->>Telegram: enviarMensaje(chatId, texto + urlPago)
-  App->>db.json: factura en_cobro_automatico + evento hito "ingreso"
+  App->>Neon: factura en_cobro_automatico + evento hito "ingreso"
   Dueño->>App: Cartera → detalle → "Enviar recordatorio manual" (texto editable)
   App->>Telegram: enviarMensaje
-  App->>db.json: evento origen "dueño"
+  App->>Neon: evento origen "dueño"
   Cliente->>Payku: paga con el link
   Payku->>App: POST /api/payku/notificacion { order, status }
   App->>Payku: consultarCobro(factura.paykuId)
-  App->>db.json: estado pagada + evento "pago"
+  App->>Neon: estado pagada + evento "pago"
 ```
 
 El webhook busca la factura por `order` y le vuelve a preguntar a Payku con `consultarCobro` en vez de confiar en el `status` recibido. Un POST falso no marca nada como pagado.
@@ -125,9 +128,25 @@ El aviso al dueño es un banner en la Cartera con las facturas pagadas desde la 
 
 Sincronizar primero evita recordarle la deuda a alguien que ya pagó. Si el envío por Telegram falla, el evento no se registra y el próximo tick lo reintenta.
 
+### Extra: el cliente pide sus links al bot
+
+El cliente le escribe al bot de Telegram, nombra al dueño y recibe los links de pago de sus facturas pendientes. Se reutiliza el agente actual (`lib/agente/`, Gemini con herramientas, webhook `app/api/telegram/route.ts` y `lib/memoria.ts`); cambian sus instrucciones y sus herramientas. El bot nunca conversa con el dueño.
+
+1. El cliente escribe, por ejemplo, "Hola, quiero pagar lo que le debo a Ferretería Sur".
+2. El agente llama a `listar_facturas_pendientes(nombre_dueno)`. La herramienta decide en código, no en el prompt:
+   - El chat id de la conversación debe coincidir con `DEMO_CLIENTE_TELEGRAM_CHAT_ID`. Si no coincide, responde que no hay facturas asociadas a esa cuenta, sin decir si el dueño existe.
+   - `nombre_dueno` debe coincidir con `DEMO_DUENO_NOMBRE`, sin distinguir mayúsculas, tildes ni espacios extra. Si no coincide, responde con la misma frase genérica.
+   - Si ambos coinciden, devuelve las facturas `en_cobro_automatico` con folio, monto, vencimiento y `urlPago`.
+3. El agente responde con un mensaje por factura, en texto plano, con el link tal como lo devolvió la herramienta.
+4. Cada link entregado queda en el historial de su factura como evento `recordatorio` con origen `agente`, sin `hito`, así que no afecta a los preventivos.
+
+El bot entrega los links que ya existen y nunca crea cobros nuevos: con dos cobros abiertos por factura, el tick revisaría solo el guardado en `paykuId`. Se eliminan las herramientas `crear_link_pago` y `consultar_pago`.
+
+La comparación del nombre es una función pura en `reglas.ts` (`coincideDueno(nombre, configurado)`), con su test. El agente no puede saltarse la verificación del chat id porque la herramienta lo lee del contexto de la conversación, no de un argumento que el modelo complete.
+
 ## Persistencia
 
-`db.ts` expone funciones con forma de dominio, no el archivo:
+Neon Postgres, porque el demo corre en Vercel y ahí no se puede escribir en disco. El esquema lo crea `npm run db:esquema` (`scripts/db-esquema.ts`, idempotente). `db.ts` expone funciones con forma de dominio, no SQL:
 
 ```ts
 listarFacturas(): Promise<Factura[]>
@@ -137,24 +156,16 @@ agregarEvento(facturaId: string, evento: Evento): Promise<void>
 marcarPagada(facturaId: string, fecha: string): Promise<void>
 ```
 
-Solo `acciones.ts` las llama. Son `async` aunque el JSON no lo necesite, para que cambiar a Postgres no toque a quien las llama.
-
-### Concurrencia en el demo
-
-`db.json` lo tocan el formulario, el botón manual, el tick y el webhook. Cada función de escritura hace `readFileSync`, modifica y hace `writeFileSync` sin ningún `await` entremedio, así que en un solo proceso de Node ninguna escritura pisa a otra. Las llamadas a Payku, Telegram y Claude ocurren antes o después de `db.ts`, nunca dentro.
-
-### Cambio a Postgres
-
-Se reescribe `db.ts` en SQL con las mismas firmas; `acciones.ts`, páginas y rutas no cambian. Medio día de trabajo.
+Solo `acciones.ts` las llama.
 
 - Tablas: `facturas` (cliente embebido como columnas) y `eventos` (llave foránea a `facturas`).
-- Duplicados: la escritura síncrona deja de proteger. La reemplaza una restricción única sobre `eventos (factura_id, hito)` donde `hito` no es nulo; si dos ticks registran el mismo hito, el segundo falla.
-- Esa restricción evita el registro duplicado, no el mensaje duplicado, porque el mensaje sale antes de guardar el evento. Para cerrarlo, se inserta el evento como pendiente, se envía y se marca enviado. El demo no lo necesita.
-- Datos iniciales: un script lee `data/db.seed.json` e inserta en las tablas.
+- Hitos duplicados: un índice único sobre `eventos (factura_id, hito)` donde `hito` no es nulo. Si el tick corre dos veces a la vez, `agregarEvento` ignora el segundo registro del mismo hito.
+- Pago duplicado: `marcarPagada` cambia el estado y registra el evento `pago` en una sola sentencia, solo si la factura no estaba pagada. El webhook de Payku y el tick pueden confirmar el mismo pago sin duplicarlo.
+- El índice evita el registro duplicado, no el mensaje duplicado, porque el mensaje sale antes de guardar el evento. Para cerrarlo, se inserta el evento como pendiente, se envía y se marca enviado. El demo no lo necesita.
 
 ## Configuración
 
-Además de las variables de `.env.example`, van las tres `DEMO_CLIENTE_*` de [Modelo de datos](#modelo-de-datos). Para `DEMO_CLIENTE_TELEGRAM_CHAT_ID`, la persona que haga de cliente abre el bot en Telegram, envía `/start` y lee su `chat_id` en `https://api.telegram.org/bot<TOKEN>/getUpdates`.
+Además de las variables de `.env.example`, van las tres `DEMO_CLIENTE_*` de [Modelo de datos](#modelo-de-datos) y `DEMO_DUENO_NOMBRE`, el nombre con que el cliente identifica al dueño ante el bot. Para `DEMO_CLIENTE_TELEGRAM_CHAT_ID` va el id numérico de Telegram de la persona que hace de cliente; se obtiene escribiéndole a `@userinfobot`. Esa persona debe haber abierto el bot con `/start`, o Telegram rechaza el envío.
 
 Payku corre en `des.payku.cl` con las tarjetas de prueba de [payku-docs.md](payku-docs.md#tarjetas-de-prueba).
 
@@ -165,14 +176,16 @@ Payku corre en `des.payku.cl` con las tarjetas de prueba de [payku-docs.md](payk
 3. Simular fecha = emisión + 23 días y pulsar "Correr agente". Llega el recordatorio `D-7`.
 4. Ingresar una factura de un cliente del Estado: con la misma fecha simulada no recibe recordatorio, porque su plazo es de 60 días.
 5. Enviar un recordatorio manual con texto propio.
-6. Pagar con tarjeta de prueba. Pulsar "Correr agente" (o esperar el webhook si hay URL pública). El banner muestra la factura pagada.
+6. Desde el teléfono del cliente, escribirle al bot el nombre del dueño. Responde con los links de las facturas pendientes.
+7. Pagar con tarjeta de prueba. Pulsar "Correr agente" (o esperar el webhook si hay URL pública). El banner muestra la factura pagada.
 
 ## Orden de implementación
 
-1. `reglas.ts` + `reglas.test.ts` (`npx tsx --test lib/cobranza/reglas.test.ts`).
-2. `db.ts`, `mensajero.ts`, `redactor.ts`. Cada uno se prueba solo con un script como los de `scripts/`.
+1. `reglas.ts` + `reglas.test.ts` (`npm test`).
+2. `db.ts`, `mensajero.ts`, `redactor.ts`. Cada uno se prueba solo con `npm run cobranza:demo -- db | redactor | telegram`.
 3. `acciones.ts`.
 4. Páginas y rutas.
-5. `data/db.seed.json` con dos o tres facturas para arrancar el demo con la Cartera poblada.
+5. Un script de datos iniciales con dos o tres facturas para arrancar el demo con la Cartera poblada.
+6. Extra: el agente de Telegram entrega los links de las facturas pendientes ([Extra](#extra-el-cliente-pide-sus-links-al-bot)).
 
 Los pasos 2 y 4 se pueden repartir entre personas una vez fijados los tipos de `Factura` y las firmas de `acciones.ts`.
