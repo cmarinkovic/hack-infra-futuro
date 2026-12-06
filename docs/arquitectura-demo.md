@@ -21,27 +21,42 @@ En el demo el tipo de cliente se elige en el formulario. Como extra, `GET /v2/dt
 
 ```
 app/
-  page.tsx                       Cartera: lista de facturas, totales, banner de pagos nuevos
-  facturas/nueva/page.tsx        Formulario + server action registrarFactura
-  facturas/[id]/page.tsx         Detalle, historial, botón "Enviar recordatorio manual"
-  api/agente/tick/route.ts       POST { hoy? } → ejecutarTick
+  layout.tsx                     Cáscara: barra lateral, menú, control de fecha del demo
+  page.tsx                       Inicio: totales, tramos de mora, mensajes y pagos recientes
+  facturas/page.tsx              Lista con pestañas (todas, por vencer, vencidas, pagadas) y búsqueda
+  facturas/nueva/page.tsx        Formulario + server action crearFactura
+  facturas/[id]/page.tsx         Detalle, secuencia de cobro, historial, recordatorio manual
+  pagos/page.tsx                 Pagos confirmados por Payku
+  acciones.ts                    Server actions: crearFactura, enviarRecordatorio, correrAgente, verOtroDia
+  _componentes/                  Cáscara y estilos compartidos (iconos, menú, encabezado, tokens)
+  _demo/reloj.ts                 Lee y fija la fecha simulada (cookie `pinpay_hoy`)
   api/payku/notificacion/route.ts  POST de Payku → confirmarPago
 lib/
   env.ts, gemini.ts, payku.ts    Existentes
   cobranza/
-    reglas.ts                    Puro: plazo, vencimiento, planificarRecordatorios
+    reglas.ts                    Puro: vencimiento, planificarRecordatorios, secuenciaDeCobro
     reglas.test.ts               node:test sobre reglas.ts
+    vista.ts                     Puro: describirFactura, resumenDeCartera, tramos, historial
+    vista.test.ts                node:test sobre vista.ts
     acciones.ts                  Orquesta: registrarFactura, enviarRecordatorio, ejecutarTick, confirmarPago
+    formato.ts                   formatearMonto, formatearFecha, formatearMes, formatearHora
   db.ts                          Funciones de dominio sobre Neon (ver Persistencia)
   mensajero.ts                   enviarMensaje(chatId, texto) vía Telegram Bot API
   redactor.ts                    redactarRecordatorio(factura, hito) con Gemini, plantilla de respaldo
-  cobranza/formato.ts            formatearMonto, formatearFecha
 scripts/
   db-esquema.ts                  Crea las tablas en Neon
   cobranza-demo.ts               Prueba db, redactor y telegram por separado
 ```
 
-`reglas.ts` no importa nada del proyecto y las dependencias apuntan hacia él. `acciones.ts` es el único módulo que combina reglas con I/O (db, Payku, Telegram, Gemini). Las páginas y rutas solo llaman a `acciones.ts`.
+`reglas.ts` y `vista.ts` no importan nada con I/O y las dependencias apuntan hacia ellos. `acciones.ts` es el único módulo que combina reglas con I/O (db, Payku, Telegram, Gemini).
+
+Las páginas escriben solo a través de las server actions de `app/acciones.ts`, que llaman a `lib/cobranza/acciones.ts`. Para leer llaman directo a `listarFacturas` y `obtenerFactura` de `db.ts`: pasarlas por `acciones.ts` sería un reenvío sin lógica, y `db.ts` ya es la costura que se reemplaza al cambiar de base.
+
+El botón "Correr agente" de la barra lateral llama a la server action `correrAgente`, no a `POST /api/agente/tick`. Ese endpoint se agrega cuando un cron (Vercel Cron) tenga que llamarlo, con su propia autorización.
+
+La fecha simulada vive en la cookie `pinpay_hoy`, así que sobrevive a la navegación durante el demo; cada página la lee con `hoyDelDemo()` y la pasa a las funciones puras. Al correr en Vercel con Cache Components, toda lectura dinámica va dentro de un `<Suspense>` y cualquier uso del reloj real va después de `await connection()`.
+
+El diseño (PinPay) trae pantallas que el demo no respalda y que quedaron fuera a propósito: promesas de pago, abonos parciales, estados de entrega (leído, abierto), clientes con comportamiento de pago, reglas editables, intereses por mora, Copiloto IA, notificaciones, cuenta y conexiones, y el canal WhatsApp o correo. Cada una necesita datos o integraciones que hoy no existen; agregarlas significa inventar números en pantalla.
 
 ## Modelo de datos
 
@@ -184,7 +199,7 @@ Payku corre en `des.payku.cl` con las tarjetas de prueba de [payku-docs.md](payk
 1. `reglas.ts` + `reglas.test.ts` (`npm test`).
 2. `db.ts`, `mensajero.ts`, `redactor.ts`. Cada uno se prueba solo con `npm run cobranza:demo -- db | redactor | telegram`.
 3. `acciones.ts`.
-4. Páginas y rutas.
+4. Páginas y rutas. Hecho: Inicio, Facturas, Nueva factura, Detalle, Pagos y el webhook de Payku, con el diseño PinPay.
 5. Un script de datos iniciales con dos o tres facturas para arrancar el demo con la Cartera poblada.
 6. Extra: el agente de Telegram entrega los links de las facturas pendientes ([Extra](#extra-el-cliente-pide-sus-links-al-bot)). Hecho antes del paso 3, porque el bot desplegado creaba cobros para cualquier concepto. Se prueba en la terminal con `npm run agente:demo -- <chat id>`.
 

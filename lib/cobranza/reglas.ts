@@ -12,6 +12,16 @@ const HITOS_PREVENTIVOS: { hito: Hito; diasAntes: number }[] = [
   { hito: "D-2", diasAntes: 2 },
 ];
 
+const SECUENCIA: Hito[] = ["ingreso", ...HITOS_PREVENTIVOS.map(({ hito }) => hito)];
+
+export type EstadoDePaso = "enviado" | "en_curso" | "programado" | "omitido";
+
+export type PasoDeCobro = {
+  hito: Hito;
+  fecha: string;
+  estado: EstadoDePaso;
+};
+
 export function planificarRecordatorios(
   facturas: Factura[],
   hoy: string,
@@ -25,12 +35,38 @@ export function planificarRecordatorios(
     });
 }
 
+export function secuenciaDeCobro(factura: Factura, hoy: string): PasoDeCobro[] {
+  const enCurso = planificarRecordatorios([factura], hoy).at(0)?.hito;
+
+  return SECUENCIA.map((hito) => {
+    const fecha = fechaDeHito(factura, hito);
+    return {
+      hito,
+      fecha,
+      estado: yaEnviado(factura, hito)
+        ? "enviado"
+        : hito === enCurso
+          ? "en_curso"
+          : fecha > hoy
+            ? "programado"
+            : "omitido",
+    };
+  });
+}
+
 export function coincideDueno(nombre: string, configurado: string): boolean {
   return normalizarNombre(nombre) === normalizarNombre(configurado);
 }
 
 export function vencimiento(factura: Factura): string {
   return sumarDias(factura.emitidaEl, PLAZO_DIAS[factura.cliente.tipo]);
+}
+
+function fechaDeHito(factura: Factura, hito: Hito): string {
+  const preventivo = HITOS_PREVENTIVOS.find((paso) => paso.hito === hito);
+  return preventivo
+    ? sumarDias(vencimiento(factura), -preventivo.diasAntes)
+    : factura.emitidaEl;
 }
 
 function hitoVigente(factura: Factura, hoy: string): Hito | undefined {

@@ -22,7 +22,7 @@ const MOTIVOS: Record<Hito, string> = {
 export async function redactarRecordatorio(factura: Factura, hito: Hito): Promise<string> {
   const cuerpo = await redactarConGemini(factura, hito).catch((error: unknown) => {
     console.error("Gemini no pudo redactar el recordatorio; se usa la plantilla", error);
-    return plantilla(factura, hito);
+    return plantillaDeRecordatorio(factura, hito);
   });
   return adjuntarLinkDePago(cuerpo, factura);
 }
@@ -50,7 +50,7 @@ async function redactarConGemini(factura: Factura, hito: Hito): Promise<string> 
   return texto;
 }
 
-function plantilla(factura: Factura, hito: Hito): string {
+export function plantillaDeRecordatorio(factura: Factura, hito: Hito): string {
   const { monto, vence } = describir(factura);
   const saludo = `Hola, ${factura.cliente.nombre}.`;
 

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Evento, Factura } from "@/lib/cobranza/modelo";
-import { coincideDueno, planificarRecordatorios } from "@/lib/cobranza/reglas";
+import {
+  coincideDueno,
+  planificarRecordatorios,
+  secuenciaDeCobro,
+} from "@/lib/cobranza/reglas";
 
 function factura(cambios: Partial<Factura> = {}): Factura {
   return {
@@ -71,6 +75,55 @@ test("factura pagada no recibe recordatorios", () => {
 
 test("después del vencimiento ya no hay preventivos", () => {
   assert.deepEqual(planificarRecordatorios([factura()], "2027-01-01"), []);
+});
+
+const enviadoIngreso: Evento = {
+  fecha: "2026-12-01T12:00:00.000Z",
+  tipo: "recordatorio",
+  origen: "agente",
+  hito: "ingreso",
+};
+
+test("la secuencia muestra el ingreso enviado y los preventivos programados", () => {
+  assert.deepEqual(
+    secuenciaDeCobro(factura({ historial: [enviadoIngreso] }), "2026-12-02"),
+    [
+      { hito: "ingreso", fecha: "2026-12-01", estado: "enviado" },
+      { hito: "D-7", fecha: "2026-12-24", estado: "programado" },
+      { hito: "D-2", fecha: "2026-12-29", estado: "programado" },
+    ],
+  );
+});
+
+test("el día de D-7 ese paso queda en curso", () => {
+  assert.deepEqual(
+    secuenciaDeCobro(factura({ historial: [enviadoIngreso] }), "2026-12-24"),
+    [
+      { hito: "ingreso", fecha: "2026-12-01", estado: "enviado" },
+      { hito: "D-7", fecha: "2026-12-24", estado: "en_curso" },
+      { hito: "D-2", fecha: "2026-12-29", estado: "programado" },
+    ],
+  );
+});
+
+test("saltar hasta D-2 deja a D-7 omitido", () => {
+  assert.deepEqual(
+    secuenciaDeCobro(factura({ historial: [enviadoIngreso] }), "2026-12-30"),
+    [
+      { hito: "ingreso", fecha: "2026-12-01", estado: "enviado" },
+      { hito: "D-7", fecha: "2026-12-24", estado: "omitido" },
+      { hito: "D-2", fecha: "2026-12-29", estado: "en_curso" },
+    ],
+  );
+});
+
+test("una factura pagada no deja ningún paso en curso", () => {
+  const pagada = factura({ estado: "pagada", historial: [enviadoIngreso] });
+
+  assert.deepEqual(
+    secuenciaDeCobro(pagada, "2026-12-30").map((paso) => paso.estado),
+    ["enviado", "omitido", "omitido"],
+  );
 });
 
 test("el nombre del dueño coincide sin importar mayúsculas, tildes ni espacios", () => {
