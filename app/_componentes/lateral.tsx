@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { ControlDeFecha } from "@/app/_componentes/control-de-fecha";
 import { Menu, Navegacion } from "@/app/_componentes/navegacion";
 import { leerAjustesParciales } from "@/lib/ajustes";
 
@@ -33,20 +32,6 @@ export function Lateral() {
       <Suspense fallback={<Menu ruta={null} />}>
         <Navegacion />
       </Suspense>
-
-      <div className="flex flex-col gap-2">
-        <span className="px-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-salvia-2">
-          Agente
-        </span>
-        <Suspense
-          fallback={<div className="h-[118px] rounded-[14px] bg-white/[.08]" />}
-        >
-          <ControlDeFecha />
-        </Suspense>
-        <span className="px-3 text-[13px] leading-[1.4] text-salvia">
-          Revisa los pagos en Payku y envía los recordatorios que correspondan a esa fecha.
-        </span>
-      </div>
     </nav>
   );
 }
