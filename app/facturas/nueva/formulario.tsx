@@ -11,7 +11,7 @@ export function FormularioDeFactura({ hoy }: { hoy: string }) {
   );
 
   return (
-    <form action={accion} className="flex flex-col gap-3">
+    <form key={hoy} action={accion} className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={ETIQUETA_CAMPO}>
           Cliente

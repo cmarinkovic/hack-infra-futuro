@@ -26,6 +26,9 @@ export function EnviarRecordatorio({
             Mensaje del recordatorio
           </label>
           <textarea
+            // El borrador lo calcula el servidor con la fecha del demo: la key lo
+            // remonta cuando cambia, porque defaultValue no reemplaza el texto del DOM.
+            key={borrador}
             id="cuerpo"
             name="cuerpo"
             rows={3}

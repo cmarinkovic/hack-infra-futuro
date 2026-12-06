@@ -8,6 +8,7 @@ import {
 } from "@/app/_componentes/estilos";
 import { Icono } from "@/app/_componentes/iconos";
 import { hoyDelDemo } from "@/app/_demo/reloj";
+import { formatearMonto } from "@/lib/cobranza/formato";
 import {
   TRAMOS,
   distribucionPorTramo,
@@ -44,6 +45,7 @@ async function Cartera() {
   const mensajes = mensajesRecientes(facturas).slice(0, MENSAJES_VISIBLES);
   const pagos = pagosRecibidos(facturas).slice(0, PAGOS_VISIBLES);
   const porCobrar = distribucion.reduce((total, tramo) => total + tramo.monto, 0);
+  const montoPorTramo = new Map(distribucion.map(({ tramo, monto }) => [tramo, monto]));
 
   return (
     <div className="flex flex-col gap-[14px]">
@@ -101,18 +103,27 @@ async function Cartera() {
             ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-5">
-          {TRAMOS.map(({ tramo, etiqueta, descripcion }) => (
-            <div key={tramo} className="flex items-start gap-2">
-              <span
-                className="mt-1 h-2.5 w-2.5 flex-none rounded-full"
-                style={{ background: COLOR_POR_TRAMO[tramo] }}
-              />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-[14px] font-semibold">{etiqueta}</span>
-                <span className="text-[13px] leading-[1.4] text-tenue">{descripcion}</span>
-              </span>
-            </div>
-          ))}
+          {TRAMOS.map(({ tramo, etiqueta, descripcion }) => {
+            const monto = montoPorTramo.get(tramo) ?? 0;
+            return (
+              <div
+                key={tramo}
+                className={`flex items-start gap-2 ${monto === 0 ? "opacity-45" : ""}`}
+              >
+                <span
+                  className="mt-1 h-2.5 w-2.5 flex-none rounded-full"
+                  style={{ background: COLOR_POR_TRAMO[tramo] }}
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-[14px] font-semibold">{etiqueta}</span>
+                  <span className="text-[15px] font-semibold tracking-[-0.01em]">
+                    {formatearMonto(monto)}
+                  </span>
+                  <span className="text-[13px] leading-[1.4] text-tenue">{descripcion}</span>
+                </span>
+              </div>
+            );
+          })}
         </div>
         {porCobrar === 0 && (
           <p className="m-0 text-[14px] text-tenue">
