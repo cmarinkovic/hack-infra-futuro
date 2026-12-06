@@ -1,6 +1,6 @@
 import { formatearFecha, formatearMonto } from "@/lib/cobranza/formato";
 import type { Factura, Hito } from "@/lib/cobranza/modelo";
-import { vencimiento } from "@/lib/cobranza/reglas";
+import { secuenciaDeCobro, vencimiento } from "@/lib/cobranza/reglas";
 import { gemini, modelo } from "@/lib/gemini";
 
 const INSTRUCCIONES = `
@@ -29,6 +29,14 @@ export async function redactarRecordatorio(factura: Factura, hito: Hito): Promis
 
 export function adjuntarLinkDePago(cuerpo: string, factura: Factura): string {
   return `${cuerpo}\n\nPuede pagarla aquí: ${factura.urlPago}`;
+}
+
+export function borradorDeRecordatorio(factura: Factura, hoy: string): string {
+  const pasos = secuenciaDeCobro(factura, hoy);
+  const pendiente =
+    pasos.find((paso) => paso.estado === "en_curso") ??
+    pasos.find((paso) => paso.estado === "programado");
+  return plantillaDeRecordatorio(factura, pendiente?.hito ?? "D-2");
 }
 
 async function redactarConGemini(factura: Factura, hito: Hito): Promise<string> {

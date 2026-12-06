@@ -42,6 +42,30 @@ export async function marcarPagada(facturaId: string, fecha: string): Promise<vo
   `;
 }
 
+export async function leerConfiguracion(): Promise<Record<string, string>> {
+  const filas = await conexion()`SELECT clave, valor FROM ajustes`;
+  return Object.fromEntries(
+    filas.map((fila) => {
+      const { clave, valor } = filaAjuste.parse(fila);
+      return [clave, valor];
+    }),
+  );
+}
+
+// Reemplaza la configuración completa: lo que no venga queda borrado, que es lo
+// que espera quien vacía un campo en el formulario.
+export async function guardarConfiguracion(
+  valores: Record<string, string>,
+): Promise<void> {
+  const sql = conexion();
+  await sql.transaction([
+    sql`DELETE FROM ajustes`,
+    ...Object.entries(valores)
+      .toSorted(([una], [otra]) => una.localeCompare(otra))
+      .map(([clave, valor]) => sql`INSERT INTO ajustes (clave, valor) VALUES (${clave}, ${valor})`),
+  ]);
+}
+
 let cliente: NeonQueryFunction<false, false> | undefined;
 
 function conexion(): NeonQueryFunction<false, false> {
@@ -57,6 +81,8 @@ function insertarEvento(facturaId: string, evento: Evento) {
     ON CONFLICT (factura_id, hito) WHERE hito IS NOT NULL DO NOTHING
   `;
 }
+
+const filaAjuste = z.object({ clave: z.string(), valor: z.string() });
 
 const filaFactura = z.object({
   id: z.string(),

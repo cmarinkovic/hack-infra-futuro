@@ -7,8 +7,10 @@ import {
   marcarPagada,
   obtenerFactura,
 } from "@/lib/db";
-import { appEnv, clienteDemoEnv } from "@/lib/env";
+import { leerAjustes } from "@/lib/ajustes";
+import { appEnv } from "@/lib/env";
 import { enviarMensaje } from "@/lib/mensajero";
+import { esOrganismoPublico, listarFacturasEmitidas } from "@/lib/openfactura";
 import { consultarCobro, crearCobro } from "@/lib/payku";
 import { adjuntarLinkDePago, redactarRecordatorio } from "@/lib/redactor";
 
@@ -22,6 +24,19 @@ export type NuevaFactura = {
 export type Reloj = {
   hoy: string;
   ahora: string;
+};
+
+export function relojDe(hoy: string): Reloj {
+  return { hoy, ahora: `${hoy}T${new Date().toISOString().slice("YYYY-MM-DDT".length)}` };
+}
+
+export function fechaDeHoy(): string {
+  return new Date().toISOString().slice(0, "YYYY-MM-DD".length);
+}
+
+export type ResumenDePagos = {
+  pagadas: string[];
+  fallidos: { facturaId: string; error: string }[];
 };
 
 export type ResumenTick = {
@@ -41,7 +56,7 @@ export async function registrarFactura(nueva: NuevaFactura, ahora: string): Prom
   }
 
   const cobro = await crearCobro({
-    email: clienteDemoEnv().DEMO_CLIENTE_EMAIL,
+    email: (await leerAjustes()).clienteEmail,
     orden: id,
     descripcion: `Factura N° ${nueva.folio} de ${nueva.cliente.nombre}`,
     monto: nueva.monto,
@@ -65,6 +80,57 @@ export async function registrarFactura(nueva: NuevaFactura, ahora: string): Prom
   return id;
 }
 
+// ponytail: cada factura importada manda su primer Telegram, así que el tope
+// evita una lluvia de mensajes; se sube cuando el envío sea por lotes.
+const MAXIMO_A_IMPORTAR = 5;
+
+export type ResumenImportacion = {
+  importadas: { folio: string; cliente: string }[];
+  omitidas: { folio: string; motivo: string }[];
+  disponibles: number;
+};
+
+export async function importarFacturasEmitidas(
+  filtro: { folio?: string },
+  ahora: string,
+): Promise<ResumenImportacion> {
+  const { clienteRut } = await leerAjustes();
+  if (!clienteRut) {
+    throw new Error("Falta el RUT del cliente en Ajustes para buscar en OpenFactura");
+  }
+
+  const documentos = await listarFacturasEmitidas({ rutReceptor: clienteRut, folio: filtro.folio });
+  const delEstado = await esOrganismoPublico(clienteRut);
+
+  const resumen: ResumenImportacion = {
+    importadas: [],
+    omitidas: [],
+    disponibles: documentos.length,
+  };
+
+  for (const documento of documentos.slice(0, MAXIMO_A_IMPORTAR)) {
+    try {
+      await registrarFactura(
+        {
+          folio: documento.folio,
+          cliente: {
+            nombre: documento.nombreReceptor,
+            tipo: delEstado ? "estado" : "privado",
+          },
+          monto: documento.monto,
+          emitidaEl: documento.emitidaEl,
+        },
+        ahora,
+      );
+      resumen.importadas.push({ folio: documento.folio, cliente: documento.nombreReceptor });
+    } catch (error) {
+      resumen.omitidas.push({ folio: documento.folio, motivo: describir(error) });
+    }
+  }
+
+  return resumen;
+}
+
 export async function enviarRecordatorioManual(
   pedido: { facturaId: string; cuerpo: string },
   ahora: string,
@@ -76,7 +142,7 @@ export async function enviarRecordatorioManual(
   }
 
   const texto = adjuntarLinkDePago(pedido.cuerpo.trim(), factura);
-  await enviarMensaje(clienteDemoEnv().DEMO_CLIENTE_TELEGRAM_CHAT_ID, texto);
+  await enviarMensaje((await leerAjustes()).clienteTelegramChatId, texto);
   await agregarEvento(factura.id, {
     fecha: ahora,
     tipo: "recordatorio",
@@ -85,13 +151,27 @@ export async function enviarRecordatorioManual(
   });
 }
 
-export async function ejecutarTick(reloj: Reloj): Promise<ResumenTick> {
+// Payku solo avisa por webhook cuando la app corre en una URL pública, así que
+// la app pregunta por los pagos cada vez que alguien mira la cartera.
+export async function sincronizarPagos(ahora: string): Promise<ResumenDePagos> {
   const enCobro = (await listarFacturas()).filter(
     (factura) => factura.estado === "en_cobro_automatico",
   );
   const pagos = await Promise.allSettled(
-    enCobro.map((factura) => sincronizarPago(factura, reloj.ahora)),
+    enCobro.map((factura) => sincronizarPago(factura, ahora)),
   );
+  const ids = enCobro.map((factura) => factura.id);
+
+  return {
+    pagadas: enCobro
+      .filter((_, i) => pagos[i].status === "fulfilled" && pagos[i].value)
+      .map((factura) => factura.id),
+    fallidos: fallas(pagos, ids),
+  };
+}
+
+export async function ejecutarTick(reloj: Reloj): Promise<ResumenTick> {
+  const pagos = await sincronizarPagos(reloj.ahora);
 
   const facturas = await listarFacturas();
   const plan = planificarRecordatorios(facturas, reloj.hoy);
@@ -103,12 +183,10 @@ export async function ejecutarTick(reloj: Reloj): Promise<ResumenTick> {
   );
 
   return {
-    pagadas: enCobro
-      .filter((_, i) => pagos[i].status === "fulfilled" && pagos[i].value)
-      .map((factura) => factura.id),
+    pagadas: pagos.pagadas,
     enviados: plan.filter((_, i) => envios[i].status === "fulfilled"),
     fallidos: [
-      ...fallas(pagos, enCobro.map((factura) => factura.id)),
+      ...pagos.fallidos,
       ...fallas(envios, plan.map((recordatorio) => recordatorio.facturaId)),
     ],
   };
@@ -129,7 +207,7 @@ async function sincronizarPago(factura: Factura, ahora: string): Promise<boolean
 
 async function enviarRecordatorioAutomatico(factura: Factura, hito: Hito, ahora: string) {
   const texto = await redactarRecordatorio(factura, hito);
-  await enviarMensaje(clienteDemoEnv().DEMO_CLIENTE_TELEGRAM_CHAT_ID, texto);
+  await enviarMensaje((await leerAjustes()).clienteTelegramChatId, texto);
   await agregarEvento(factura.id, {
     fecha: ahora,
     tipo: "recordatorio",

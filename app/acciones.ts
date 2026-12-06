@@ -3,12 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { guardarAjustes } from "@/lib/ajustes";
 import {
   ejecutarTick,
   enviarRecordatorioManual,
+  importarFacturasEmitidas,
   registrarFactura,
+  relojDe,
+  sincronizarPagos,
+  type ResumenImportacion,
 } from "@/lib/cobranza/acciones";
-import { fijarHoy, reloj, relojDe } from "@/app/_demo/reloj";
+import { fijarHoy, reloj } from "@/app/_demo/reloj";
 
 const nuevaFactura = z.object({
   folio: z.string().trim().min(1, "Falta el N° de factura"),
@@ -60,6 +65,46 @@ export async function enviarRecordatorio(
 
   revalidatePath("/", "layout");
   return { enviado: true };
+}
+
+export async function guardarConfiguracion(
+  _previo: { error?: string; guardado?: boolean } | null,
+  datos: FormData,
+): Promise<{ error?: string; guardado?: boolean }> {
+  try {
+    await guardarAjustes(Object.fromEntries(datos));
+  } catch (error) {
+    return { error: describir(error) };
+  }
+
+  revalidatePath("/", "layout");
+  return { guardado: true };
+}
+
+export async function importarFacturas(
+  _previo: { error?: string; resumen?: ResumenImportacion } | null,
+  datos: FormData,
+): Promise<{ error?: string; resumen?: ResumenImportacion }> {
+  const folio = datos.get("folio");
+  const { ahora } = await reloj();
+
+  try {
+    const resumen = await importarFacturasEmitidas(
+      { folio: typeof folio === "string" && folio.trim() !== "" ? folio.trim() : undefined },
+      ahora,
+    );
+    revalidatePath("/", "layout");
+    return { resumen };
+  } catch (error) {
+    return { error: describir(error) };
+  }
+}
+
+export async function revisarPagos(): Promise<number> {
+  const { ahora } = await reloj();
+  const { pagadas } = await sincronizarPagos(ahora);
+  if (pagadas.length > 0) revalidatePath("/", "layout");
+  return pagadas.length;
 }
 
 export async function correrAgente(datos: FormData) {

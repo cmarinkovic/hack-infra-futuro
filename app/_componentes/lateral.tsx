@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import { ControlDeFecha } from "@/app/_componentes/control-de-fecha";
 import { Menu, Navegacion } from "@/app/_componentes/navegacion";
-import { duenoDemoEnv } from "@/lib/env";
+import { leerAjustesParciales } from "@/lib/ajustes";
 
 export function Lateral() {
-  const dueno = duenoDemoEnv().DEMO_DUENO_NOMBRE;
-
   return (
     <nav
       aria-label="Principal"
@@ -28,15 +26,9 @@ export function Lateral() {
         <span className="text-[26px] font-bold tracking-[-0.03em] text-white">PinPay</span>
       </div>
 
-      <div className="flex items-center gap-3 rounded-xl bg-white/[.08] p-3">
-        <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-full bg-lienzo text-[13px] font-bold text-bosque">
-          {iniciales(dueno)}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
-          <span className="text-[15px] font-semibold text-white">{dueno}</span>
-          <span className="text-[13px] text-salvia">Cobranza automática</span>
-        </span>
-      </div>
+      <Suspense fallback={<div className="h-[62px] rounded-xl bg-white/[.08]" />}>
+        <Identidad />
+      </Suspense>
 
       <Suspense fallback={<Menu ruta={null} />}>
         <Navegacion />
@@ -56,6 +48,22 @@ export function Lateral() {
         </span>
       </div>
     </nav>
+  );
+}
+
+async function Identidad() {
+  const { duenoNombre = "Tu empresa" } = await leerAjustesParciales();
+
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-white/[.08] p-3">
+      <span className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-full bg-lienzo text-[13px] font-bold text-bosque">
+        {iniciales(duenoNombre)}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
+        <span className="text-[15px] font-semibold text-white">{duenoNombre}</span>
+        <span className="text-[13px] text-salvia">Cobranza automática</span>
+      </span>
+    </div>
   );
 }
 

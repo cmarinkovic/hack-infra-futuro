@@ -15,7 +15,7 @@ import {
 } from "@/lib/cobranza/reglas";
 import { describirFactura, historialEnVista } from "@/lib/cobranza/vista";
 import { obtenerFactura } from "@/lib/db";
-import { plantillaDeRecordatorio } from "@/lib/redactor";
+import { borradorDeRecordatorio } from "@/lib/redactor";
 
 const PASO_POR_HITO: Record<Hito, string> = {
   ingreso: "Aviso al ingresar la factura",
@@ -139,7 +139,7 @@ async function Detalle({
               <EnviarRecordatorio
                 facturaId={factura.id}
                 montoTexto={vista.montoTexto}
-                borrador={plantillaDeRecordatorio(factura, pendiente?.hito ?? "D-2")}
+                borrador={borradorDeRecordatorio(factura, hoy)}
               />
             )}
           </section>

@@ -13,7 +13,8 @@
     "agente:demo": "tsx --env-file-if-exists=.env.local scripts/agente-demo.ts",
     "telegram:webhook": "tsx --env-file-if-exists=.env.local scripts/telegram-webhook.ts",
     "db:esquema": "tsx --env-file-if-exists=.env.local scripts/db-esquema.ts",
-    "cobranza:demo": "tsx --env-file-if-exists=.env.local scripts/cobranza-demo.ts"
+    "cobranza:demo": "tsx --env-file-if-exists=.env.local scripts/cobranza-demo.ts",
+    "openfactura:demo": "tsx --env-file-if-exists=.env.local scripts/openfactura-demo.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

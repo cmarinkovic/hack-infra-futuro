@@ -1,10 +1,12 @@
 import type { Content } from "@google/genai";
 import {
-  declaraciones,
+  declaracionesPara,
   ejecutarHerramienta,
   type Contexto,
 } from "@/lib/agente/herramientas";
+import { rolDeConversacion } from "@/lib/agente/identidad";
 import { INSTRUCCIONES } from "@/lib/agente/instrucciones";
+import { leerAjustesParciales } from "@/lib/ajustes";
 import { gemini, modelo } from "@/lib/gemini";
 
 const MAXIMO_DE_VUELTAS = 5;
@@ -19,8 +21,9 @@ export type Turno = {
 export async function responder(
   historial: Content[],
   mensaje: string,
-  contexto: Contexto,
+  quien: { conversacion: string },
 ): Promise<Turno> {
+  const contexto = await conContexto(quien.conversacion);
   const contenidos: Content[] = [
     ...historial,
     { role: "user", parts: [{ text: mensaje }] },
@@ -31,8 +34,8 @@ export async function responder(
       model: modelo(),
       contents: contenidos,
       config: {
-        systemInstruction: INSTRUCCIONES,
-        tools: [{ functionDeclarations: declaraciones }],
+        systemInstruction: INSTRUCCIONES[contexto.rol],
+        tools: [{ functionDeclarations: declaracionesPara(contexto.rol) }],
       },
     });
 
@@ -54,4 +57,11 @@ export async function responder(
   }
 
   return { texto: SIN_RESPUESTA, historial };
+}
+
+// Parciales a propósito: sin ajustes completos el bot sigue atendiendo como
+// cliente en vez de caerse, y cada herramienta pide lo que le falta.
+export async function conContexto(conversacion: string): Promise<Contexto> {
+  const { duenoTelegramChatId } = await leerAjustesParciales();
+  return { conversacion, rol: rolDeConversacion(conversacion, duenoTelegramChatId) };
 }

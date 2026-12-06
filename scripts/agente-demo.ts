@@ -2,7 +2,8 @@ import { createInterface } from "node:readline";
 import type { Content } from "@google/genai";
 import { responder } from "@/lib/agente";
 
-// El chat id decide qué facturas puede ver el cliente; sin argumento, ninguna.
+// El chat id decide el rol: el del dueño abre sus herramientas, cualquier otro
+// entra como cliente y solo ve sus propias facturas.
 const [conversacion = "terminal"] = process.argv.slice(2);
 
 async function main() {

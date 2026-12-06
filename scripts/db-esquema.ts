@@ -33,9 +33,15 @@ async function main() {
       CREATE UNIQUE INDEX IF NOT EXISTS eventos_un_hito_por_factura
         ON eventos (factura_id, hito) WHERE hito IS NOT NULL
     `,
+    sql`
+      CREATE TABLE IF NOT EXISTS ajustes (
+        clave  text PRIMARY KEY,
+        valor  text NOT NULL
+      )
+    `,
   ]);
 
-  console.log("Esquema listo: tablas facturas y eventos");
+  console.log("Esquema listo: tablas facturas, eventos y ajustes");
 }
 
 main().catch((error: unknown) => {

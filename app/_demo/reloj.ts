@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { z } from "zod";
-import type { Reloj } from "@/lib/cobranza/acciones";
+import { fechaDeHoy, relojDe, type Reloj } from "@/lib/cobranza/acciones";
 
 // ponytail: la fecha simulada vive en una cookie para viajar en el tiempo durante
 // el demo; en producción el cron pasa la fecha real y esta cookie no se usa.
@@ -18,7 +18,7 @@ export async function hoyDelDemo(): Promise<string> {
   if (guardada) return guardada;
 
   await connection();
-  return hoyReal();
+  return fechaDeHoy();
 }
 
 export async function fijarHoy(fecha: unknown): Promise<string> {
@@ -27,14 +27,6 @@ export async function fijarHoy(fecha: unknown): Promise<string> {
   return hoy;
 }
 
-export function relojDe(hoy: string): Reloj {
-  return { hoy, ahora: `${hoy}T${new Date().toISOString().slice(11)}` };
-}
-
 function fechaValida(valor: unknown): string | undefined {
   return z.iso.date().safeParse(valor).data;
-}
-
-function hoyReal(): string {
-  return new Date().toISOString().slice(0, 10);
 }

@@ -8,6 +8,7 @@ const DESTINOS: { href: string; etiqueta: string; icono: NombreDeIcono }[] = [
   { href: "/", etiqueta: "Inicio", icono: "home" },
   { href: "/facturas", etiqueta: "Facturas", icono: "receipt" },
   { href: "/pagos", etiqueta: "Pagos recibidos", icono: "card" },
+  { href: "/ajustes", etiqueta: "Ajustes", icono: "sliders" },
 ];
 
 export function Navegacion() {

@@ -9,7 +9,8 @@ export type NombreDeIcono =
   | "link"
   | "send"
   | "plus"
-  | "search";
+  | "search"
+  | "sliders";
 
 export function Icono({ nombre, tamano = 16 }: { nombre: NombreDeIcono; tamano?: number }) {
   return (
@@ -56,6 +57,12 @@ export function Iconos() {
         </symbol>
         <symbol id="i-plus" viewBox="0 0 24 24">
           <path d="M12 5v14M5 12h14" />
+        </symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24">
+          <path d="M5 6h9M18 6h1M5 12h3M12 12h7M5 18h11M20 18h-1" />
+          <circle cx="16" cy="6" r="2" />
+          <circle cx="10" cy="12" r="2" />
+          <circle cx="18" cy="18" r="2" />
         </symbol>
         <symbol id="i-search" viewBox="0 0 24 24">
           <circle cx="11" cy="11" r="7" />

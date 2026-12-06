@@ -6,14 +6,14 @@ Cubre los objetivos 1 y 2 de [flujos-usuario.md](flujos-usuario.md). Ambos giran
 
 | Decisión | Elección para el demo | Por qué | Cambiar cuando |
 |---|---|---|---|
-| Ingreso de facturas | Formulario "Nueva factura" | El SII no tiene API oficial para listar facturas emitidas, y OpenFactura no trae el contacto del cliente, así que igual habría que pedirlo. | Haya un proveedor de facturación definido: ver [investigacion-sii.md](investigacion-sii.md). |
-| Canal de mensajes | Telegram, detrás de `lib/mensajero.ts`. El bot solo envía mensajes a los clientes (deudores) y nunca conversa con el dueño, que trabaja en la app web. | WhatsApp Cloud API exige verificar el negocio en Meta y aprobar plantillas para mensajes iniciados por la empresa; no alcanza en un hackathon. `.env.example` ya trae Telegram. | Pasar a producción: se reemplaza el cuerpo de `enviarMensaje` y nada más. |
+| Ingreso de facturas | Formulario "Nueva factura" o importación desde OpenFactura por RUT del cliente (ver [Importar desde OpenFactura](#importar-desde-openfactura)) | El SII no tiene API oficial para listar facturas emitidas, y OpenFactura no trae el contacto del cliente, así que igual habría que pedirlo. | Haya un proveedor de facturación definido: ver [investigacion-sii.md](investigacion-sii.md). |
+| Canal de mensajes | Telegram, detrás de `lib/mensajero.ts`. El mismo bot atiende a los dos lados y distingue por chat id: al dueño (ver [Bot del dueño](#bot-del-dueño)) y a los clientes (deudores). | WhatsApp Cloud API exige verificar el negocio en Meta y aprobar plantillas para mensajes iniciados por la empresa; no alcanza en un hackathon. `.env.example` ya trae Telegram. | Pasar a producción: se reemplaza el cuerpo de `enviarMensaje` y nada más. |
 | Persistencia | Neon Postgres | El demo está desplegado en Vercel, donde no se puede escribir en disco. Ver [Persistencia](#persistencia). | El demo deje de correr en Vercel. |
 | Agente continuo | `POST /api/agente/tick` que corre un ciclo completo | Un botón "Correr agente" en la app controla el momento exacto en el demo. | Producción: un cron (Vercel Cron o similar) llama al mismo endpoint. |
 | Reloj | `hoy` entra como argumento al tick | Permite simular "pasaron 25 días" frente al jurado, y testear las reglas. | Nunca: en producción el cron pasa la fecha real. |
 | Rol de Gemini | Solo redacta el texto del mensaje; el link de pago lo agrega el código | Quién recibe recordatorio y cuándo lo decide una función pura. Si Gemini falla, se usa una plantilla fija y el demo sigue. | Objetivo 3: Gemini puede ayudar a negociar respuestas. |
 | Pagos | Un link de Payku por factura, creado al ingresarla y reutilizado en cada recordatorio | Un cobro, un estado. | Pagos parciales: un cobro por abono. |
-| Confirmación de pago | Webhook `urlnotify` + sincronización en cada tick | En `localhost` Payku no alcanza el webhook; la sincronización vía `consultarCobro` cubre ese caso sin túnel. | Con URL pública el webhook basta. |
+| Confirmación de pago | Webhook `urlnotify`, sincronización en cada tick y `sincronizarPagos` cada 15 s mientras la pestaña está a la vista | En `localhost` Payku no alcanza el webhook, y esperar a que el dueño apriete "Correr agente" dejaba el pago invisible en la UI. | Con URL pública el webhook basta y el sondeo se puede apagar. |
 
 En el demo el tipo de cliente se elige en el formulario. Como extra, `GET /v2/dte/taxpayer/{rut}` de OpenFactura devuelve las actividades económicas del RUT, y el código 841100 marca a un organismo público ([investigacion-sii.md](investigacion-sii.md)). Croma no sirve para esto: no tiene endpoints de contribuyentes ni facturas de Chile.
 
@@ -27,6 +27,7 @@ app/
   facturas/nueva/page.tsx        Formulario + server action crearFactura
   facturas/[id]/page.tsx         Detalle, secuencia de cobro, historial, recordatorio manual
   pagos/page.tsx                 Pagos confirmados por Payku
+  ajustes/page.tsx               Datos del demo e importación desde OpenFactura
   acciones.ts                    Server actions: crearFactura, enviarRecordatorio, correrAgente, verOtroDia
   _componentes/                  Cáscara y estilos compartidos (iconos, menú, encabezado, tokens)
   _demo/reloj.ts                 Lee y fija la fecha simulada (cookie `pinpay_hoy`)
@@ -40,6 +41,8 @@ lib/
     vista.test.ts                node:test sobre vista.ts
     acciones.ts                  Orquesta: registrarFactura, enviarRecordatorio, ejecutarTick, confirmarPago
     formato.ts                   formatearMonto, formatearFecha, formatearMes, formatearHora
+  ajustes.ts                     Lee y guarda los ajustes del demo, con las DEMO_* como semilla
+  openfactura.ts                 Facturas emitidas por RUT receptor y ficha del contribuyente
   db.ts                          Funciones de dominio sobre Neon (ver Persistencia)
   mensajero.ts                   enviarMensaje(chatId, texto) vía Telegram Bot API
   redactor.ts                    redactarRecordatorio(factura, hito) con Gemini, plantilla de respaldo
@@ -143,9 +146,24 @@ El aviso al dueño es un banner en la Cartera con las facturas pagadas desde la 
 
 Sincronizar primero evita recordarle la deuda a alguien que ya pagó. Si el envío por Telegram falla, el evento no se registra y el próximo tick lo reintenta.
 
+### Bot del dueño
+
+El dueño también trabaja desde Telegram, en el mismo bot. `rolDeConversacion(chatId, DEMO_DUENO_TELEGRAM_CHAT_ID)` (`lib/agente/identidad.ts`, con su test) decide el rol en código: el chat id configurado es `dueño`, cualquier otro es `cliente`. El rol elige las instrucciones (`INSTRUCCIONES[rol]`) y las herramientas que se le declaran a Gemini (`declaracionesPara(rol)`), y `ejecutarHerramienta` lo vuelve a comprobar antes de correr cada una, así que un chat ajeno no alcanza las del dueño ni sabe que existen.
+
+Las cuatro herramientas del dueño llaman a lo mismo que la app web:
+
+| Herramienta | Qué hace |
+|---|---|
+| `ver_cartera` | Totales, cada factura con su plazo y último movimiento, pagos del mes y mensajes de hoy (`resumenDeCartera` y `describirFactura` de `vista.ts`) |
+| `crear_factura` | `registrarFactura`: cobro en Payku y primer mensaje al cliente |
+| `enviar_recordatorio` | `enviarRecordatorioManual`, con el texto del dueño o el borrador estándar |
+| `correr_agente` | `ejecutarTick` con la fecha que indique el dueño, o la de hoy |
+
+El bot no tiene la cookie de fecha simulada de la app web: la fecha va como argumento de la herramienta. La confirmación antes de crear una factura, cobrar o correr el agente la pide el prompt, no el código: el modelo repite los datos y espera un sí. Para el demo alcanza; si esto fuera a producción, la confirmación tendría que vivir en la herramienta.
+
 ### Extra: el cliente pide sus links al bot
 
-El cliente le escribe al bot de Telegram, nombra al dueño y recibe los links de pago de sus facturas pendientes. Se reutiliza el agente actual (`lib/agente/`, Gemini con herramientas, webhook `app/api/telegram/route.ts` y `lib/memoria.ts`); cambian sus instrucciones y sus herramientas. El bot nunca conversa con el dueño.
+El cliente le escribe al bot de Telegram, nombra al dueño y recibe los links de pago de sus facturas pendientes. Se reutiliza el agente actual (`lib/agente/`, Gemini con herramientas, webhook `app/api/telegram/route.ts` y `lib/memoria.ts`); cambian sus instrucciones y sus herramientas.
 
 1. El cliente escribe, por ejemplo, "Hola, quiero pagar lo que le debo a Ferretería Sur".
 2. El agente llama a `listar_facturas_pendientes(nombre_dueno)`. La herramienta decide en código, no en el prompt:
@@ -158,6 +176,31 @@ El cliente le escribe al bot de Telegram, nombra al dueño y recibe los links de
 El bot entrega los links que ya existen y nunca crea cobros nuevos: con dos cobros abiertos por factura, el tick revisaría solo el guardado en `paykuId`. Se eliminan las herramientas `crear_link_pago` y `consultar_pago`.
 
 La comparación del nombre es una función pura en `reglas.ts` (`coincideDueno(nombre, configurado)`), con su test. El agente no puede saltarse la verificación del chat id porque la herramienta lo lee del contexto de la conversación, no de un argumento que el modelo complete.
+
+## Ajustes del demo
+
+Los datos que antes vivían en `DEMO_*` se editan en `/ajustes` y se guardan en la tabla `ajustes` (clave, valor). `lib/ajustes.ts` es su única fuente: no hay variables de entorno detrás, y lo que falte se pide por pantalla en vez de caerse la app.
+
+| Ajuste | Para qué | Obligatorio |
+|---|---|---|
+| `duenoNombre` | Con ese nombre el cliente identifica al dueño ante el bot; encabeza la barra lateral | Sí |
+| `duenoTelegramChatId` | Autentica al dueño en el bot | No: sin él, nadie es dueño |
+| `clienteTelegramChatId` | Destino de todos los recordatorios | Sí |
+| `clienteEmail` | Email del cobro en Payku | Sí |
+| `clienteTelefono` | E.164, para cuando el canal sea WhatsApp | Sí |
+| `clienteRut` | Llave para buscar sus facturas en OpenFactura | No, salvo para importar |
+
+Cada lectura va a la base, sin caché: así un cambio en `/ajustes` se nota en el mensaje siguiente.
+
+## Importar desde OpenFactura
+
+`POST /v2/dte/document/issued` lista los documentos emitidos **por el contribuyente de la API key**, de modo que el emisor no se filtra: la llave de búsqueda es el RUT del receptor, el cliente. El RUT del dueño no hace falta. Un folio puntual se filtra con `Folio`, y el tipo ya viene fijo en 33 (factura electrónica). Detalle de los endpoints y sus límites en [investigacion-sii.md](investigacion-sii.md).
+
+Por cada documento, `importarFacturasEmitidas` (`lib/cobranza/acciones.ts`) llama a `registrarFactura`, o sea crea el cobro en Payku y dispara el primer mensaje. De ahí el tope de 5 facturas por importación: evita una lluvia de Telegram. El tipo de cliente lo decide `esOrganismoPublico`, que consulta `GET /v2/dte/taxpayer/{rut}` y busca el código de actividad 841100; si la llamada falla o cambia de formato, el cliente entra como privado.
+
+Lo que OpenFactura no trae y sigue saliendo de `/ajustes`: correo, teléfono y chat id del cliente. Tampoco trae fecha de vencimiento confiable, así que el vencimiento se sigue calculando con los plazos de 30 y 60 días.
+
+`npm run openfactura:demo -- <rut-con-dv> [folio]` imprime lo que devuelve el ambiente de pruebas: sirve para confirmar el filtro por RUT y el código de actividad antes de importar.
 
 ## Persistencia
 
@@ -180,7 +223,7 @@ Solo `acciones.ts` las llama.
 
 ## Configuración
 
-Además de las variables de `.env.example`, van las tres `DEMO_CLIENTE_*` de [Modelo de datos](#modelo-de-datos) y `DEMO_DUENO_NOMBRE`, el nombre con que el cliente identifica al dueño ante el bot. Para `DEMO_CLIENTE_TELEGRAM_CHAT_ID` va el id numérico de Telegram de la persona que hace de cliente; se obtiene escribiéndole a `@userinfobot`. Esa persona debe haber abierto el bot con `/start`, o Telegram rechaza el envío.
+Las variables `DEMO_*` solo siembran la tabla `ajustes` la primera vez; desde ahí todo se edita en `/ajustes` (ver [Ajustes del demo](#ajustes-del-demo)). `OPENFACTURA_API_KEY` sí es solo de entorno, por ser una credencial; la del ambiente de pruebas está en [investigacion-sii.md](investigacion-sii.md). Para `DEMO_CLIENTE_TELEGRAM_CHAT_ID` va el id numérico de Telegram de la persona que hace de cliente; se obtiene escribiéndole a `@userinfobot`. Esa persona debe haber abierto el bot con `/start`, o Telegram rechaza el envío.
 
 Payku corre en `des.payku.cl` con las tarjetas de prueba de [payku-docs.md](payku-docs.md#tarjetas-de-prueba).
 

@@ -28,21 +28,11 @@ const databaseSchema = z.object({
   DATABASE_URL: z.url(),
 });
 
-// ponytail: un solo contacto para todas las facturas del demo; se reemplaza
-// por el contacto de cada cliente cuando la app lo guarde.
-const clienteDemoSchema = z.object({
-  DEMO_CLIENTE_EMAIL: z.email(),
-  DEMO_CLIENTE_TELEFONO: z.string().regex(/^\+\d{8,15}$/),
-  DEMO_CLIENTE_TELEGRAM_CHAT_ID: z
-    .string()
-    .regex(
-      /^-?\d+$/,
-      "debe ser el id numérico de Telegram, no el @usuario; se obtiene escribiéndole a @userinfobot",
-    ),
-});
-
-const duenoDemoSchema = z.object({
-  DEMO_DUENO_NOMBRE: z.string().trim().min(1),
+// Los datos del dueño y del cliente demo se editan en /ajustes y viven en la base;
+// sus variables DEMO_* solo siembran la tabla vacía (ver lib/ajustes.ts).
+const openfacturaSchema = z.object({
+  OPENFACTURA_BASE_URL: z.url().default("https://dev-api.haulmer.com"),
+  OPENFACTURA_API_KEY: z.string().min(1),
 });
 
 function createLoader<T extends z.ZodType>(name: string, schema: T) {
@@ -69,5 +59,4 @@ export const paykuEnv = createLoader("Payku", paykuSchema);
 export const cromaEnv = createLoader("Croma", cromaSchema);
 export const telegramEnv = createLoader("Telegram", telegramSchema);
 export const databaseEnv = createLoader("la base de datos", databaseSchema);
-export const clienteDemoEnv = createLoader("el cliente demo", clienteDemoSchema);
-export const duenoDemoEnv = createLoader("el dueño demo", duenoDemoSchema);
+export const openfacturaEnv = createLoader("OpenFactura", openfacturaSchema);

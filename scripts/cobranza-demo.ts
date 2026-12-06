@@ -9,7 +9,8 @@ import {
 } from "@/lib/cobranza/acciones";
 import type { Factura } from "@/lib/cobranza/modelo";
 import { agregarEvento, guardarFactura, marcarPagada, obtenerFactura } from "@/lib/db";
-import { clienteDemoEnv, databaseEnv } from "@/lib/env";
+import { leerAjustes } from "@/lib/ajustes";
+import { databaseEnv } from "@/lib/env";
 import { enviarMensaje } from "@/lib/mensajero";
 import { redactarRecordatorio } from "@/lib/redactor";
 
@@ -54,7 +55,7 @@ async function probarRedactor() {
 
 async function probarTelegram() {
   const texto = await redactarRecordatorio(prueba, "D-7");
-  await enviarMensaje(clienteDemoEnv().DEMO_CLIENTE_TELEGRAM_CHAT_ID, texto);
+  await enviarMensaje((await leerAjustes()).clienteTelegramChatId, texto);
   console.log("telegram: mensaje enviado al cliente demo");
 }
 

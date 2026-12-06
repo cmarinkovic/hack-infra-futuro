@@ -1,11 +1,16 @@
 import { Bot } from "grammy";
 import type { Update } from "grammy/types";
-import { responder } from "@/lib/agente";
+import { conContexto, responder } from "@/lib/agente";
+import type { Rol } from "@/lib/agente/identidad";
 import { telegramEnv } from "@/lib/env";
 import { borrarHistorial, guardarHistorial, leerHistorial } from "@/lib/memoria";
 
-const BIENVENIDA =
-  "Hola, soy CobraBot. Dime a qué empresa le debes y te envío los links de pago de tus facturas pendientes.";
+const BIENVENIDA: Record<Rol, string> = {
+  cliente:
+    "Hola, soy CobraBot. Dime a qué empresa le debes y te envío los links de pago de tus facturas pendientes.",
+  dueño:
+    "Hola, soy CobraBot. Pregúntame cómo va tu cobranza, o pídeme ingresar una factura, cobrar una o correr el agente.",
+};
 
 const SOLO_TEXTO = "Por ahora solo entiendo mensajes de texto.";
 
@@ -15,8 +20,10 @@ async function crearBot(): Promise<Bot> {
   const bot = new Bot(telegramEnv().TELEGRAM_BOT_TOKEN);
 
   bot.command("start", async (ctx) => {
-    await borrarHistorial(String(ctx.chat.id));
-    await ctx.reply(BIENVENIDA);
+    const conversacion = String(ctx.chat.id);
+    await borrarHistorial(conversacion);
+    const { rol } = await conContexto(conversacion);
+    await ctx.reply(BIENVENIDA[rol]);
   });
 
   bot.on("message:text", async (ctx) => {
