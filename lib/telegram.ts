@@ -5,7 +5,7 @@ import { telegramEnv } from "@/lib/env";
 import { borrarHistorial, guardarHistorial, leerHistorial } from "@/lib/memoria";
 
 const BIENVENIDA =
-  "Hola, soy CobraBot. Puedo generarte un link de pago de prueba con Payku. ¿Qué necesitas pagar?";
+  "Hola, soy CobraBot. Dime a qué empresa le debes y te envío los links de pago de tus facturas pendientes.";
 
 const SOLO_TEXTO = "Por ahora solo entiendo mensajes de texto.";
 

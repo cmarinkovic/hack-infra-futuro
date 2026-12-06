@@ -1,6 +1,10 @@
 import type { FunctionCall, FunctionDeclaration, Part } from "@google/genai";
 import { z } from "zod";
-import { consultarCobro, crearCobro } from "@/lib/payku";
+import type { Factura } from "@/lib/cobranza/modelo";
+import { formatearFecha, formatearMonto } from "@/lib/cobranza/formato";
+import { coincideDueno, vencimiento } from "@/lib/cobranza/reglas";
+import { agregarEvento, listarFacturas } from "@/lib/db";
+import { clienteDemoEnv, duenoDemoEnv } from "@/lib/env";
 
 export type Contexto = {
   conversacion: string;
@@ -30,58 +34,59 @@ function definir<T extends z.ZodObject>(config: {
   };
 }
 
-const crearLinkPago = definir({
-  nombre: "crear_link_pago",
-  descripcion:
-    "Crea un cobro en Payku y devuelve el link de pago para el cliente. Úsala solo cuando tengas el monto, el concepto y el correo del cliente.",
-  parametros: z.object({
-    monto: z
-      .number()
-      .int()
-      .positive()
-      .max(1_000_000)
-      .describe("Monto a cobrar en pesos chilenos (CLP), número entero sin puntos"),
-    descripcion: z
-      .string()
-      .min(3)
-      .max(200)
-      .describe("Concepto del cobro, por ejemplo 'Asesoría contable'"),
-    email: z.email().describe("Correo electrónico del cliente"),
-  }),
-  ejecutar: async ({ monto, descripcion, email }, { conversacion }) => {
-    const cobro = await crearCobro({
-      email,
-      descripcion,
-      monto,
-      orden: `tg-${conversacion}-${Date.now()}`.slice(0, 40),
-    });
-    return { id: cobro.id, estado: cobro.estado, url: cobro.urlPago };
-  },
-});
+const SIN_FACTURAS =
+  "No encontré facturas pendientes asociadas a esta cuenta de Telegram para ese nombre.";
 
-const consultarPago = definir({
-  nombre: "consultar_pago",
+const listarFacturasPendientes = definir({
+  nombre: "listar_facturas_pendientes",
   descripcion:
-    "Consulta en Payku el estado de un cobro creado antes. Úsala cuando el cliente diga que ya pagó o pregunte por su pago.",
+    "Entrega los links de pago de las facturas pendientes que el cliente que escribe tiene con una empresa. Úsala cuando el cliente nombre a la empresa a la que le debe.",
   parametros: z.object({
-    id: z
+    nombre_dueno: z
       .string()
       .min(1)
-      .describe("Id del cobro que devolvió crear_link_pago, empieza con 'trx'"),
+      .max(200)
+      .describe("Nombre de la empresa o persona a la que el cliente le debe, tal como lo escribió"),
   }),
-  ejecutar: async ({ id }) => {
-    const detalle = await consultarCobro(id);
+  ejecutar: async ({ nombre_dueno }, { conversacion }) => {
+    const autorizado =
+      conversacion === clienteDemoEnv().DEMO_CLIENTE_TELEGRAM_CHAT_ID &&
+      coincideDueno(nombre_dueno, duenoDemoEnv().DEMO_DUENO_NOMBRE);
+    if (!autorizado) return { facturas: [], mensaje: SIN_FACTURAS };
+
+    const pendientes = (await listarFacturas()).filter(
+      (factura) => factura.estado === "en_cobro_automatico",
+    );
+    await registrarEntrega(pendientes);
+
     return {
-      id: detalle.id,
-      estado: detalle.estado,
-      pagado: detalle.pagado,
-      monto: detalle.monto,
+      facturas: pendientes.map((factura) => ({
+        folio: factura.folio,
+        monto: formatearMonto(factura.monto),
+        vence: formatearFecha(vencimiento(factura)),
+        link: factura.urlPago,
+      })),
+      ...(pendientes.length === 0 && { mensaje: "Este cliente no tiene facturas pendientes con esa empresa: todas están pagadas." }),
     };
   },
 });
 
+async function registrarEntrega(facturas: Factura[]) {
+  const fecha = new Date().toISOString();
+  await Promise.all(
+    facturas.map((factura) =>
+      agregarEvento(factura.id, {
+        fecha,
+        tipo: "recordatorio",
+        origen: "agente",
+        mensaje: "Link de pago entregado por Telegram a pedido del cliente",
+      }),
+    ),
+  );
+}
+
 const herramientas = new Map(
-  [crearLinkPago, consultarPago].map((herramienta) => [
+  [listarFacturasPendientes].map((herramienta) => [
     herramienta.declaracion.name,
     herramienta,
   ]),

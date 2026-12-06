@@ -41,6 +41,10 @@ const clienteDemoSchema = z.object({
     ),
 });
 
+const duenoDemoSchema = z.object({
+  DEMO_DUENO_NOMBRE: z.string().trim().min(1),
+});
+
 function createLoader<T extends z.ZodType>(name: string, schema: T) {
   let cached: z.output<T> | undefined;
 
@@ -66,3 +70,4 @@ export const cromaEnv = createLoader("Croma", cromaSchema);
 export const telegramEnv = createLoader("Telegram", telegramSchema);
 export const databaseEnv = createLoader("la base de datos", databaseSchema);
 export const clienteDemoEnv = createLoader("el cliente demo", clienteDemoSchema);
+export const duenoDemoEnv = createLoader("el dueño demo", duenoDemoSchema);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Evento, Factura } from "@/lib/cobranza/modelo";
-import { planificarRecordatorios } from "@/lib/cobranza/reglas";
+import { coincideDueno, planificarRecordatorios } from "@/lib/cobranza/reglas";
 
 function factura(cambios: Partial<Factura> = {}): Factura {
   return {
@@ -71,4 +71,14 @@ test("factura pagada no recibe recordatorios", () => {
 
 test("después del vencimiento ya no hay preventivos", () => {
   assert.deepEqual(planificarRecordatorios([factura()], "2027-01-01"), []);
+});
+
+test("el nombre del dueño coincide sin importar mayúsculas, tildes ni espacios", () => {
+  assert.equal(coincideDueno("ferreteria sur", "Ferretería Sur"), true);
+  assert.equal(coincideDueno("  FERRETERÍA   SUR ", "Ferretería Sur"), true);
+});
+
+test("un nombre distinto o parcial no coincide", () => {
+  assert.equal(coincideDueno("Ferretería Norte", "Ferretería Sur"), false);
+  assert.equal(coincideDueno("Ferretería", "Ferretería Sur"), false);
 });

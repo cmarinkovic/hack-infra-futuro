@@ -2,6 +2,9 @@ import { createInterface } from "node:readline";
 import type { Content } from "@google/genai";
 import { responder } from "@/lib/agente";
 
+// El chat id decide qué facturas puede ver el cliente; sin argumento, ninguna.
+const [conversacion = "terminal"] = process.argv.slice(2);
+
 async function main() {
   const consola = createInterface({
     input: process.stdin,
@@ -24,7 +27,7 @@ async function main() {
 
     if (mensaje) {
       try {
-        const turno = await responder(historial, mensaje, { conversacion: "terminal" });
+        const turno = await responder(historial, mensaje, { conversacion });
         historial = turno.historial;
         console.log(`\nCobraBot> ${turno.texto}\n`);
       } catch (error) {

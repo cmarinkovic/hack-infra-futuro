@@ -25,6 +25,10 @@ export function planificarRecordatorios(
     });
 }
 
+export function coincideDueno(nombre: string, configurado: string): boolean {
+  return normalizarNombre(nombre) === normalizarNombre(configurado);
+}
+
 export function vencimiento(factura: Factura): string {
   return sumarDias(factura.emitidaEl, PLAZO_DIAS[factura.cliente.tipo]);
 }
@@ -45,4 +49,13 @@ function yaEnviado(factura: Factura, hito: Hito): boolean {
 function sumarDias(fecha: string, dias: number): string {
   const [anio, mes, dia] = fecha.split("-").map(Number);
   return new Date(Date.UTC(anio, mes - 1, dia + dias)).toISOString().slice(0, 10);
+}
+
+function normalizarNombre(nombre: string): string {
+  return nombre
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
 }

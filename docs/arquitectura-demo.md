@@ -186,6 +186,6 @@ Payku corre en `des.payku.cl` con las tarjetas de prueba de [payku-docs.md](payk
 3. `acciones.ts`.
 4. Páginas y rutas.
 5. Un script de datos iniciales con dos o tres facturas para arrancar el demo con la Cartera poblada.
-6. Extra: el agente de Telegram entrega los links de las facturas pendientes ([Extra](#extra-el-cliente-pide-sus-links-al-bot)).
+6. Extra: el agente de Telegram entrega los links de las facturas pendientes ([Extra](#extra-el-cliente-pide-sus-links-al-bot)). Hecho antes del paso 3, porque el bot desplegado creaba cobros para cualquier concepto. Se prueba en la terminal con `npm run agente:demo -- <chat id>`.
 
 Los pasos 2 y 4 se pueden repartir entre personas una vez fijados los tipos de `Factura` y las firmas de `acciones.ts`.
