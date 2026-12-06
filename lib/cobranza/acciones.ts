@@ -10,7 +10,6 @@ import {
 import { leerAjustes } from "@/lib/ajustes";
 import { appEnv } from "@/lib/env";
 import { enviarMensaje } from "@/lib/mensajero";
-import { esOrganismoPublico, listarFacturasEmitidas } from "@/lib/openfactura";
 import { consultarCobro, crearCobro } from "@/lib/payku";
 import { adjuntarLinkDePago, redactarRecordatorio } from "@/lib/redactor";
 
@@ -78,57 +77,6 @@ export async function registrarFactura(nueva: NuevaFactura, ahora: string): Prom
     );
   });
   return id;
-}
-
-// ponytail: cada factura importada manda su primer Telegram, así que el tope
-// evita una lluvia de mensajes; se sube cuando el envío sea por lotes.
-const MAXIMO_A_IMPORTAR = 5;
-
-export type ResumenImportacion = {
-  importadas: { folio: string; cliente: string }[];
-  omitidas: { folio: string; motivo: string }[];
-  disponibles: number;
-};
-
-export async function importarFacturasEmitidas(
-  filtro: { folio?: string },
-  ahora: string,
-): Promise<ResumenImportacion> {
-  const { clienteRut } = await leerAjustes();
-  if (!clienteRut) {
-    throw new Error("Falta el RUT del cliente en Ajustes para buscar en OpenFactura");
-  }
-
-  const documentos = await listarFacturasEmitidas({ rutReceptor: clienteRut, folio: filtro.folio });
-  const delEstado = await esOrganismoPublico(clienteRut);
-
-  const resumen: ResumenImportacion = {
-    importadas: [],
-    omitidas: [],
-    disponibles: documentos.length,
-  };
-
-  for (const documento of documentos.slice(0, MAXIMO_A_IMPORTAR)) {
-    try {
-      await registrarFactura(
-        {
-          folio: documento.folio,
-          cliente: {
-            nombre: documento.nombreReceptor,
-            tipo: delEstado ? "estado" : "privado",
-          },
-          monto: documento.monto,
-          emitidaEl: documento.emitidaEl,
-        },
-        ahora,
-      );
-      resumen.importadas.push({ folio: documento.folio, cliente: documento.nombreReceptor });
-    } catch (error) {
-      resumen.omitidas.push({ folio: documento.folio, motivo: describir(error) });
-    }
-  }
-
-  return resumen;
 }
 
 export async function enviarRecordatorioManual(

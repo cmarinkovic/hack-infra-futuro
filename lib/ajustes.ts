@@ -16,10 +16,6 @@ export const ajustesSchema = z.object({
     .string()
     .regex(/^\+\d{8,15}$/, "debe ser un teléfono en formato E.164, por ejemplo +56912341234"),
   clienteTelegramChatId: chatId,
-  clienteRut: z
-    .string()
-    .regex(/^\d{7,8}-[\dkK]$/, "debe ser un RUT con guion y dígito verificador")
-    .optional(),
 });
 
 export type Ajustes = z.output<typeof ajustesSchema>;

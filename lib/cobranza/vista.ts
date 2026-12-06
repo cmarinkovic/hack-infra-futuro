@@ -5,7 +5,7 @@ import {
   formatearMonto,
 } from "@/lib/cobranza/formato";
 import type { Evento, Factura, Hito } from "@/lib/cobranza/modelo";
-import { vencimiento } from "@/lib/cobranza/reglas";
+import { diasDeAtraso, vencimiento } from "@/lib/cobranza/reglas";
 
 export type Tramo = "al_dia" | "leve" | "medio" | "riesgo" | "critico";
 
@@ -64,8 +64,6 @@ export type ResumenDeCartera = {
   pagos: number;
   mesTexto: string;
 };
-
-const MS_POR_DIA = 86_400_000;
 
 const DIAS_MAXIMOS_POR_TRAMO: { tramo: Tramo; hasta: number }[] = [
   { tramo: "al_dia", hasta: 0 },
@@ -128,10 +126,6 @@ export function describirFactura(factura: Factura, hoy: string): FacturaEnVista 
     ultimoMovimiento: ultimoMovimiento(factura),
     urlPago: factura.urlPago,
   };
-}
-
-export function diasDeAtraso(factura: Factura, hoy: string): number {
-  return diasEntre(vencimiento(factura), hoy);
 }
 
 export function tramoDeMora(diasDeAtraso: number): Tramo {
@@ -244,12 +238,6 @@ function eventos(facturas: Factura[]): { factura: Factura; evento: Evento }[] {
   return facturas
     .flatMap((factura) => factura.historial.map((evento) => ({ factura, evento })))
     .sort((uno, otro) => otro.evento.fecha.localeCompare(uno.evento.fecha));
-}
-
-function diasEntre(desde: string, hasta: string): number {
-  return Math.round(
-    (Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / MS_POR_DIA,
-  );
 }
 
 function sumar(montos: number[]): number {

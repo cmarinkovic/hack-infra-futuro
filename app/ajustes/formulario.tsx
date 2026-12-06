@@ -44,13 +44,6 @@ const CAMPOS: {
     ayuda: "Formato E.164, para cuando el canal sea WhatsApp.",
     ejemplo: "+56912341234",
   },
-  {
-    nombre: "clienteRut",
-    etiqueta: "RUT del cliente",
-    ayuda: "Solo sirve para traer facturas desde OpenFactura. Déjalo en blanco si las ingresas a mano.",
-    ejemplo: "76430498-5",
-    opcional: true,
-  },
 ];
 
 export function FormularioDeAjustes({ ajustes }: { ajustes: Partial<Ajustes> }) {

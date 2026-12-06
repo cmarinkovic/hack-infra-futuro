@@ -7,11 +7,9 @@ import { guardarAjustes } from "@/lib/ajustes";
 import {
   ejecutarTick,
   enviarRecordatorioManual,
-  importarFacturasEmitidas,
   registrarFactura,
   relojDe,
   sincronizarPagos,
-  type ResumenImportacion,
 } from "@/lib/cobranza/acciones";
 import { fijarHoy, reloj } from "@/app/_demo/reloj";
 
@@ -79,25 +77,6 @@ export async function guardarConfiguracion(
 
   revalidatePath("/", "layout");
   return { guardado: true };
-}
-
-export async function importarFacturas(
-  _previo: { error?: string; resumen?: ResumenImportacion } | null,
-  datos: FormData,
-): Promise<{ error?: string; resumen?: ResumenImportacion }> {
-  const folio = datos.get("folio");
-  const { ahora } = await reloj();
-
-  try {
-    const resumen = await importarFacturasEmitidas(
-      { folio: typeof folio === "string" && folio.trim() !== "" ? folio.trim() : undefined },
-      ahora,
-    );
-    revalidatePath("/", "layout");
-    return { resumen };
-  } catch (error) {
-    return { error: describir(error) };
-  }
 }
 
 export async function revisarPagos(): Promise<number> {

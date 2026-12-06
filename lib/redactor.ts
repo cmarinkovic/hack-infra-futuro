@@ -1,6 +1,6 @@
 import { formatearFecha, formatearMonto } from "@/lib/cobranza/formato";
 import type { Factura, Hito } from "@/lib/cobranza/modelo";
-import { secuenciaDeCobro, vencimiento } from "@/lib/cobranza/reglas";
+import { diasDeAtraso, secuenciaDeCobro, vencimiento } from "@/lib/cobranza/reglas";
 import { gemini, modelo } from "@/lib/gemini";
 
 const INSTRUCCIONES = `
@@ -36,7 +36,18 @@ export function borradorDeRecordatorio(factura: Factura, hoy: string): string {
   const pendiente =
     pasos.find((paso) => paso.estado === "en_curso") ??
     pasos.find((paso) => paso.estado === "programado");
-  return plantillaDeRecordatorio(factura, pendiente?.hito ?? "D-2");
+
+  return pendiente
+    ? plantillaDeRecordatorio(factura, pendiente.hito)
+    : plantillaDeFacturaVencida(factura, hoy);
+}
+
+function plantillaDeFacturaVencida(factura: Factura, hoy: string): string {
+  const { monto, vence } = describir(factura);
+  const dias = diasDeAtraso(factura, hoy);
+  const atraso = dias === 1 ? "1 día" : `${dias} días`;
+
+  return `Hola, ${factura.cliente.nombre}. La factura N° ${factura.folio} por ${monto} venció el ${vence} y lleva ${atraso} de atraso. Le agradecemos regularizarla.`;
 }
 
 async function redactarConGemini(factura: Factura, hito: Hito): Promise<string> {

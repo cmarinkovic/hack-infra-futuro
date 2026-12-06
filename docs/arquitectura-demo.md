@@ -6,7 +6,7 @@ Cubre los objetivos 1 y 2 de [flujos-usuario.md](flujos-usuario.md). Ambos giran
 
 | Decisión | Elección para el demo | Por qué | Cambiar cuando |
 |---|---|---|---|
-| Ingreso de facturas | Formulario "Nueva factura" o importación desde OpenFactura por RUT del cliente (ver [Importar desde OpenFactura](#importar-desde-openfactura)) | El SII no tiene API oficial para listar facturas emitidas, y OpenFactura no trae el contacto del cliente, así que igual habría que pedirlo. | Haya un proveedor de facturación definido: ver [investigacion-sii.md](investigacion-sii.md). |
+| Ingreso de facturas | Formulario "Nueva factura", o el bot del dueño | El SII no tiene API oficial para listar facturas emitidas, y OpenFactura no trae el contacto del cliente, así que igual habría que pedirlo. | Haya un proveedor de facturación definido: ver [investigacion-sii.md](investigacion-sii.md). |
 | Canal de mensajes | Telegram, detrás de `lib/mensajero.ts`. El mismo bot atiende a los dos lados y distingue por chat id: al dueño (ver [Bot del dueño](#bot-del-dueño)) y a los clientes (deudores). | WhatsApp Cloud API exige verificar el negocio en Meta y aprobar plantillas para mensajes iniciados por la empresa; no alcanza en un hackathon. `.env.example` ya trae Telegram. | Pasar a producción: se reemplaza el cuerpo de `enviarMensaje` y nada más. |
 | Persistencia | Neon Postgres | El demo está desplegado en Vercel, donde no se puede escribir en disco. Ver [Persistencia](#persistencia). | El demo deje de correr en Vercel. |
 | Agente continuo | `POST /api/agente/tick` que corre un ciclo completo | Un botón "Correr agente" en la app controla el momento exacto en el demo. | Producción: un cron (Vercel Cron o similar) llama al mismo endpoint. |
@@ -27,7 +27,7 @@ app/
   facturas/nueva/page.tsx        Formulario + server action crearFactura
   facturas/[id]/page.tsx         Detalle, secuencia de cobro, historial, recordatorio manual
   pagos/page.tsx                 Pagos confirmados por Payku
-  ajustes/page.tsx               Datos del demo e importación desde OpenFactura
+  ajustes/page.tsx               Datos del demo: dueño y cliente
   acciones.ts                    Server actions: crearFactura, enviarRecordatorio, correrAgente, verOtroDia
   _componentes/                  Cáscara y estilos compartidos (iconos, menú, encabezado, tokens)
   _demo/reloj.ts                 Lee y fija la fecha simulada (cookie `pinpay_hoy`)
@@ -41,8 +41,8 @@ lib/
     vista.test.ts                node:test sobre vista.ts
     acciones.ts                  Orquesta: registrarFactura, enviarRecordatorio, ejecutarTick, confirmarPago
     formato.ts                   formatearMonto, formatearFecha, formatearMes, formatearHora
-  ajustes.ts                     Lee y guarda los ajustes del demo, con las DEMO_* como semilla
-  openfactura.ts                 Facturas emitidas por RUT receptor y ficha del contribuyente
+  ajustes.ts                     Lee y guarda los ajustes del demo (única fuente, sin env)
+  openfactura.ts                 Sin uso en la app; queda para cuando haya API key
   db.ts                          Funciones de dominio sobre Neon (ver Persistencia)
   mensajero.ts                   enviarMensaje(chatId, texto) vía Telegram Bot API
   redactor.ts                    redactarRecordatorio(factura, hito) con Gemini, plantilla de respaldo
@@ -91,18 +91,7 @@ type Hito = "ingreso" | "D-7" | "D-2";   // días antes del vencimiento
 
 El cliente va embebido en la factura. Alcanza para el demo; con varias facturas por cliente se separa en su propia colección.
 
-El contacto no se guarda: todas las facturas usan el mismo, tomado de variables de entorno. Se agrega a `lib/env.ts` un cargador más, con el mismo patrón de los existentes:
-
-```ts
-const clienteDemoSchema = z.object({
-  DEMO_CLIENTE_EMAIL: z.email(),                                // email del cobro en Payku
-  DEMO_CLIENTE_TELEFONO: z.string().regex(/^\+\d{8,15}$/),      // E.164, para cuando haya WhatsApp
-  DEMO_CLIENTE_TELEGRAM_CHAT_ID: z.string().regex(/^-?\d+$/),   // destino de los mensajes en Telegram
-});
-export const clienteDemoEnv = createLoader("el cliente demo", clienteDemoSchema);
-```
-
-Las tres variables se agregan vacías a `.env.example`. `acciones.ts` llama a `clienteDemoEnv()` al crear el cobro y al enviar cada mensaje, así que el formulario no pide email, teléfono ni `chat_id`. Cuando cada cliente tenga su contacto, se agrega a `cliente` y se borra `clienteDemoEnv`.
+El contacto no va en la factura: todas usan el mismo, el del cliente del demo, que se edita en `/ajustes` (ver [Ajustes del demo](#ajustes-del-demo)). `acciones.ts` lo lee al crear el cobro y al enviar cada mensaje, así que el formulario de factura no pide correo, teléfono ni chat id. Cuando cada cliente tenga el suyo, se agrega a `cliente` y esos ajustes desaparecen.
 
 ## Reglas (`reglas.ts`)
 
@@ -188,19 +177,16 @@ Los datos que antes vivían en `DEMO_*` se editan en `/ajustes` y se guardan en 
 | `clienteTelegramChatId` | Destino de todos los recordatorios | Sí |
 | `clienteEmail` | Email del cobro en Payku | Sí |
 | `clienteTelefono` | E.164, para cuando el canal sea WhatsApp | Sí |
-| `clienteRut` | Llave para buscar sus facturas en OpenFactura | No, salvo para importar |
 
 Cada lectura va a la base, sin caché: así un cambio en `/ajustes` se nota en el mensaje siguiente.
 
-## Importar desde OpenFactura
+## OpenFactura, fuera del demo
 
-`POST /v2/dte/document/issued` lista los documentos emitidos **por el contribuyente de la API key**, de modo que el emisor no se filtra: la llave de búsqueda es el RUT del receptor, el cliente. El RUT del dueño no hace falta. Un folio puntual se filtra con `Folio`, y el tipo ya viene fijo en 33 (factura electrónica). Detalle de los endpoints y sus límites en [investigacion-sii.md](investigacion-sii.md).
+La importación salió de la UI el 2026-12-06 porque no hay API key: `/ajustes` ya no pide el RUT del cliente y no hay botón para traer facturas. Las facturas entran por "Nueva factura" o por el bot.
 
-Por cada documento, `importarFacturasEmitidas` (`lib/cobranza/acciones.ts`) llama a `registrarFactura`, o sea crea el cobro en Payku y dispara el primer mensaje. De ahí el tope de 5 facturas por importación: evita una lluvia de Telegram. El tipo de cliente lo decide `esOrganismoPublico`, que consulta `GET /v2/dte/taxpayer/{rut}` y busca el código de actividad 841100; si la llamada falla o cambia de formato, el cliente entra como privado.
+Queda listo para volver a enchufarlo cuando haya key: `lib/openfactura.ts` (facturas emitidas por RUT receptor y ficha del contribuyente) y `npm run openfactura:demo -- <rut-con-dv> [folio]`, que imprime lo que devuelve el ambiente de pruebas. Lo que haría falta rehacer es la acción que recorre los documentos y llama a `registrarFactura`.
 
-Lo que OpenFactura no trae y sigue saliendo de `/ajustes`: correo, teléfono y chat id del cliente. Tampoco trae fecha de vencimiento confiable, así que el vencimiento se sigue calculando con los plazos de 30 y 60 días.
-
-`npm run openfactura:demo -- <rut-con-dv> [folio]` imprime lo que devuelve el ambiente de pruebas: sirve para confirmar el filtro por RUT y el código de actividad antes de importar.
+Dos cosas aprendidas que conviene no volver a investigar ([investigacion-sii.md](investigacion-sii.md)): la llave de búsqueda es el RUT del receptor, porque `POST /v2/dte/document/issued` ya devuelve solo lo emitido por el contribuyente de la API key; y OpenFactura no trae contacto del cliente ni fecha de vencimiento confiable, así que el contacto sale de `/ajustes` y el vencimiento de los plazos de 30 y 60 días.
 
 ## Persistencia
 
